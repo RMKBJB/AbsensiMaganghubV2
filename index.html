@@ -190,23 +190,27 @@
 </div>
 
 <!-- ========================================================= -->
-<!-- MODAL 1: REGISTRASI 2 TAHAP (NIP -> PASSWORD NAMA LENGKAP) -->
+<!-- MODAL 1: REGISTRASI 2 TAHAP (MH. + AUTO-FORMAT XX.XX.XXXX) -->
 <!-- ========================================================= -->
 <div id="identity-modal" class="fixed inset-0 z-50 flex items-center justify-center px-4 opacity-0 pointer-events-none transition-opacity duration-500 bg-gray-900/65 backdrop-blur-md">
     <div class="glass-panel rounded-[32px] p-6 w-full max-w-sm transform transition-transform duration-500 scale-95" id="identity-content">
         <div class="text-center mb-5">
             <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-sky-500/15 flex items-center justify-center text-2xl">🔐</div>
             <h2 class="text-xl font-black text-gray-800">Verifikasi Peserta Magang</h2>
-            <p class="text-xs text-gray-600 mt-1" id="auth-subtitle">Masukkan Nomor Identitas Peserta (NIP) yang terdaftar.</p>
+            <p class="text-xs text-gray-600 mt-1" id="auth-subtitle">Cukup ketik 8 digit angka NIP Anda (titik otomatis).</p>
         </div>
         
-        <!-- TAHAP 1: INPUT NIP -->
+        <!-- TAHAP 1: INPUT NIP DENGAN PREFIX STATIS MH. -->
         <div class="mb-4">
             <div class="flex justify-between items-center mb-1 ml-1">
                 <label class="block text-xs font-bold text-gray-600">Nomor Identitas Peserta (NIP)</label>
                 <button id="btn-reset-nip" onclick="resetTahapNip()" class="hidden text-[11px] font-bold text-sky-600 hover:underline">Ganti NIP</button>
             </div>
-            <input type="text" id="input-nip" class="glass-input w-full rounded-2xl p-4 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-sky-400 placeholder-gray-400 font-bold uppercase tracking-wide" placeholder="Contoh: MH.26.02.999" autocomplete="off" onkeydown="if(event.key==='Enter') cekNipPeserta()">
+            <div id="nip-input-wrapper" class="glass-input w-full rounded-2xl flex items-center overflow-hidden focus-within:ring-2 focus-within:ring-sky-400 transition-all">
+                <span class="pl-4 pr-2.5 py-4 text-sm font-black text-sky-700 bg-sky-500/10 border-r border-sky-200/70 select-none tracking-wider">MH.</span>
+                <input type="text" id="input-nip" inputmode="numeric" maxlength="10" oninput="handleNipMasking(this)" class="w-full bg-transparent py-4 px-3 text-sm text-gray-800 focus:outline-none placeholder-gray-400 font-extrabold tracking-widest tabular-nums" placeholder="26.01.0001" autocomplete="off" onkeydown="if(event.key==='Enter') cekNipPeserta()">
+            </div>
+            <p class="text-[11px] text-gray-500 mt-1.5 ml-1">Ketik angka saja, contoh: <strong class="text-gray-700">26010001</strong> → <strong class="text-sky-700">MH.26.01.0001</strong></p>
         </div>
 
         <!-- INFO UNIT KERJA OTOMATIS SETELAH NIP VALID -->
@@ -424,14 +428,14 @@
             </button>
         </div>
 
-        <!-- IDENTITAS PESERTA (HALO -> NIP & UNIT -> SMART ATTENDANCE) -->
+        <!-- IDENTITAS PESERTA (HALO -> MH.XX.XX.XXXX & UNIT -> SMART ATTENDANCE) -->
         <div class="flex justify-between items-center mb-2.5 shrink-0">
             <div class="min-w-0 pr-2">
                 <div class="flex items-center gap-1.5 flex-wrap">
                     <p id="greeting-name" class="text-xs font-bold text-gray-700 truncate max-w-[180px]">Halo, Peserta</p>
                     <button onclick="bukaModalGantiAkun()" title="Ganti Akun / NIP" class="text-[10px] font-bold text-sky-700 bg-sky-500/15 px-2 py-0.5 rounded-full hover:bg-sky-500/25 transition-colors shrink-0">Akun</button>
                 </div>
-                <p id="header-unit-badge" class="text-[11px] font-semibold text-gray-500 truncate mt-0.5 mb-0.5">Unit Kerja: -</p>
+                <p id="header-unit-badge" class="text-[11px] font-semibold text-gray-500 truncate mt-0.5 mb-0.5">MH.--.--.---- • Unit Kerja: -</p>
                 <h1 class="text-lg sm:text-xl font-black text-gray-900 leading-tight">
                     Smart Attendance
                 </h1>
@@ -562,8 +566,8 @@
     // DATA REFERENSI FALLBACK (UNTUK UJI FRONTEND)
     // ==========================================
     const MOCK_PARTICIPANTS = {
-        'MH.26.02.999': { nip: 'MH.26.02.999', nama: 'Naykala Vinara', unit: 'Divisi Human Capital' },
-        'MH.26.02.101': { nip: 'MH.26.02.101', nama: 'Budi Santoso', unit: 'Cabang Utama Bandung' }
+        'MH.26.01.0001': { nip: 'MH.26.01.0001', nama: 'Naykala Vinara', unit: 'Divisi Human Capital' },
+        'MH.26.02.0999': { nip: 'MH.26.02.0999', nama: 'Budi Santoso', unit: 'Cabang Utama Bandung' }
     };
 
     const DEFAULT_ANNOUNCEMENTS = [
@@ -582,6 +586,34 @@
             link: ''
         }
     ];
+
+    // ==========================================
+    // HELPER AUTO-FORMATTER NIP (MH.XX.XX.XXXX)
+    // ==========================================
+    function formatNipDigits(rawValue) {
+        // Hapus awalan MH. jika pengguna menempelkan (paste) teks lengkap MH.26.01.0001
+        const stripped = String(rawValue || '').toUpperCase().replace(/^MH\.?/i, '');
+        const digits = stripped.replace(/\D/g, '').slice(0, 8);
+
+        if (digits.length <= 2) {
+            return digits;
+        }
+        if (digits.length <= 4) {
+            return `${digits.slice(0, 2)}.${digits.slice(2)}`;
+        }
+        return `${digits.slice(0, 2)}.${digits.slice(2, 4)}.${digits.slice(4)}`;
+    }
+
+    function ensureFullNipWithPrefix(rawNip) {
+        const clean = String(rawNip || '').trim().toUpperCase();
+        if (!clean) return '';
+        const formattedDigits = formatNipDigits(clean);
+        return formattedDigits ? `MH.${formattedDigits}` : clean;
+    }
+
+    function handleNipMasking(inputEl) {
+        inputEl.value = formatNipDigits(inputEl.value);
+    }
 
     // ==========================================
     // REGISTRASI SERVICE WORKER & PWA INSTALL
@@ -645,7 +677,7 @@
     }
 
     async function syncAnnouncementsOnly(notifyIfNew = false) {
-        const nip = localStorage.getItem('nomor_magang');
+        const nip = ensureFullNipWithPrefix(localStorage.getItem('nomor_magang'));
         const unit = localStorage.getItem('unit_kerja');
         if (!nip || !unit) return;
 
@@ -677,16 +709,20 @@
 
     function cekIdentitasAwal() {
         const nama = localStorage.getItem('nama_peserta');
-        const nomor = localStorage.getItem('nomor_magang');
+        const rawNomor = localStorage.getItem('nomor_magang');
         const unit = localStorage.getItem('unit_kerja');
         
-        if (!nama || !nomor || !unit) {
+        if (!nama || !rawNomor || !unit) {
             tampilkanModalRegistrasi();
         } else {
-            terapkanProfilKeHeader(nama, nomor, unit);
+            const fullNomor = ensureFullNipWithPrefix(rawNomor);
+            if (fullNomor !== rawNomor) {
+                localStorage.setItem('nomor_magang', fullNomor);
+            }
+            terapkanProfilKeHeader(nama, fullNomor, unit);
             const localStreak = parseInt(localStorage.getItem('streak_disiplin') || '0', 10);
             updateAppraisalUI(evaluateStreakMilestone(localStreak));
-            sinkronkanSesiServer(nomor);
+            sinkronkanSesiServer(fullNomor);
         }
     }
 
@@ -695,7 +731,10 @@
         const modal = document.getElementById('identity-modal');
         const content = document.getElementById('identity-content');
         modal.classList.remove('opacity-0', 'pointer-events-none');
-        setTimeout(() => content.classList.remove('scale-95'), 10);
+        setTimeout(() => {
+            content.classList.remove('scale-95');
+            document.getElementById('input-nip').focus();
+        }, 50);
     }
 
     function bukaModalGantiAkun() {
@@ -703,13 +742,14 @@
         const nipAktif = localStorage.getItem('nomor_magang') || '';
         tampilkanModalRegistrasi();
         if (nipAktif) {
-            document.getElementById('input-nip').value = nipAktif;
+            document.getElementById('input-nip').value = formatNipDigits(nipAktif);
         }
     }
 
     function terapkanProfilKeHeader(nama, nomor, unit) {
+        const fullNip = ensureFullNipWithPrefix(nomor);
         document.getElementById('greeting-name').innerText = `Halo, ${nama}`;
-        document.getElementById('header-unit-badge').innerText = `${nomor} • ${unit}`;
+        document.getElementById('header-unit-badge').innerText = `${fullNip} • ${unit}`;
     }
 
     // ==========================================
@@ -718,24 +758,31 @@
     function resetTahapNip() {
         candidateDraftAuth = null;
         const inputNip = document.getElementById('input-nip');
+        const wrapper = document.getElementById('nip-input-wrapper');
         inputNip.disabled = false;
-        inputNip.classList.remove('opacity-70');
+        wrapper.classList.remove('opacity-70');
         document.getElementById('btn-reset-nip').classList.add('hidden');
         document.getElementById('verified-unit-box').classList.add('hidden');
         document.getElementById('step-password-box').classList.add('hidden');
         document.getElementById('input-password-nama').value = '';
         document.getElementById('btn-cek-nip').classList.remove('hidden');
         document.getElementById('btn-login-nama').classList.add('hidden');
-        document.getElementById('auth-subtitle').innerText = 'Masukkan Nomor Identitas Peserta (NIP) yang terdaftar.';
+        document.getElementById('auth-subtitle').innerText = 'Cukup ketik 8 digit angka NIP Anda (titik otomatis).';
     }
 
     async function cekNipPeserta() {
-        const rawNip = document.getElementById('input-nip').value.trim().toUpperCase();
-        if (!rawNip) {
-            showToast('Masukkan NIP terlebih dahulu!', '⚠️');
-            document.getElementById('input-nip').focus();
+        const inputEl = document.getElementById('input-nip');
+        const formattedDigits = formatNipDigits(inputEl.value);
+        inputEl.value = formattedDigits;
+
+        const cleanDigitsOnly = formattedDigits.replace(/\D/g, '');
+        if (cleanDigitsOnly.length < 8) {
+            showToast('Lengkapi 8 digit angka NIP (format XX.XX.XXXX)!', '⚠️');
+            inputEl.focus();
             return;
         }
+
+        const fullNip = `MH.${formattedDigits}`;
 
         const btnCek = document.getElementById('btn-cek-nip');
         btnCek.disabled = true;
@@ -745,21 +792,24 @@
             let participant = null;
 
             try {
-                const res = await fetch(`${APPS_SCRIPT_URL}?action=checkNip&nip=${encodeURIComponent(rawNip)}`);
+                const res = await fetch(`${APPS_SCRIPT_URL}?action=checkNip&nip=${encodeURIComponent(fullNip)}`);
                 if (res.ok) {
                     const json = await res.json();
                     if (json && json.status === 'ok' && json.peserta) {
-                        participant = json.peserta;
+                        participant = {
+                            ...json.peserta,
+                            nip: ensureFullNipWithPrefix(json.peserta.nip || fullNip)
+                        };
                     } else if (json && json.status === 'not_found') {
-                        throw new Error('NIP tidak terdaftar atau status magang tidak aktif.');
+                        throw new Error(`NIP ${fullNip} tidak terdaftar atau status tidak aktif.`);
                     }
                 }
             } catch (networkOrNotReadyErr) {
                 if (networkOrNotReadyErr.message && networkOrNotReadyErr.message.includes('tidak terdaftar')) {
                     throw networkOrNotReadyErr;
                 }
-                participant = MOCK_PARTICIPANTS[rawNip] || {
-                    nip: rawNip,
+                participant = MOCK_PARTICIPANTS[fullNip] || {
+                    nip: fullNip,
                     nama: '',
                     unit: 'Unit Penempatan Maganghub (Pratinjau)',
                     isFallbackFreeText: true
@@ -768,10 +818,9 @@
 
             candidateDraftAuth = participant;
 
-            const inputNip = document.getElementById('input-nip');
-            inputNip.value = participant.nip;
-            inputNip.disabled = true;
-            inputNip.classList.add('opacity-70');
+            inputEl.value = formatNipDigits(participant.nip);
+            inputEl.disabled = true;
+            document.getElementById('nip-input-wrapper').classList.add('opacity-70');
 
             document.getElementById('btn-reset-nip').classList.remove('hidden');
             document.getElementById('verified-unit-text').innerText = participant.unit;
@@ -779,7 +828,7 @@
             document.getElementById('step-password-box').classList.remove('hidden');
             document.getElementById('btn-cek-nip').classList.add('hidden');
             document.getElementById('btn-login-nama').classList.remove('hidden');
-            document.getElementById('auth-subtitle').innerText = 'NIP ditemukan. Masukkan Nama Lengkap Anda sebagai validasi.';
+            document.getElementById('auth-subtitle').innerText = `${participant.nip} ditemukan. Masukkan Nama Lengkap Anda.`;
 
             setTimeout(() => document.getElementById('input-password-nama').focus(), 100);
         } catch (err) {
@@ -810,7 +859,7 @@
         try {
             let finalNama = inputNama;
             let finalUnit = candidateDraftAuth.unit;
-            const finalNip = candidateDraftAuth.nip;
+            const finalNip = ensureFullNipWithPrefix(candidateDraftAuth.nip);
 
             if (!candidateDraftAuth.isFallbackFreeText) {
                 const expected = candidateDraftAuth.nama.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -847,12 +896,13 @@
     // SINKRONISASI STATUS HARIAN, PENGUMUMAN & STREAK
     // ==========================================
     async function sinkronkanSesiServer(nip) {
+        const fullNip = ensureFullNipWithPrefix(nip);
         const todayKey = new Date().toDateString();
         let announcementsToRender = DEFAULT_ANNOUNCEMENTS;
         lastAnnouncementFetchMs = Date.now();
 
         try {
-            const res = await fetch(`${APPS_SCRIPT_URL}?action=initSession&nip=${encodeURIComponent(nip)}&_t=${Date.now()}`);
+            const res = await fetch(`${APPS_SCRIPT_URL}?action=initSession&nip=${encodeURIComponent(fullNip)}&_t=${Date.now()}`);
             if (res.ok) {
                 const data = await res.json();
                 if (data && data.status === 'ok') {
@@ -1129,7 +1179,7 @@
     // SELF-SERVICE DASHBOARD (RIWAYAT & REKAP SAYA)
     // ==========================================
     function openRekapModal() {
-        const nip = localStorage.getItem('nomor_magang');
+        const nip = ensureFullNipWithPrefix(localStorage.getItem('nomor_magang'));
         const nama = localStorage.getItem('nama_peserta');
         const unit = localStorage.getItem('unit_kerja');
 
@@ -1177,7 +1227,7 @@
     }
 
     async function loadRekapData() {
-        const nip = localStorage.getItem('nomor_magang');
+        const nip = ensureFullNipWithPrefix(localStorage.getItem('nomor_magang'));
         const periode = document.getElementById('rekap-month-select').value;
         const timelineList = document.getElementById('rekap-timeline-list');
         const syncBadge = document.getElementById('rekap-sync-badge');
@@ -1920,7 +1970,7 @@
             
             let payload = {
                 nama_peserta: localStorage.getItem('nama_peserta'),
-                nomor_magang: localStorage.getItem('nomor_magang'),
+                nomor_magang: ensureFullNipWithPrefix(localStorage.getItem('nomor_magang')),
                 unit_kerja: localStorage.getItem('unit_kerja'),
                 waktu: nowObj.toLocaleString('id-ID'),
                 jenis: jenis,
