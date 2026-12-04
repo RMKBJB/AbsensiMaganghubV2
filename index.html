@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Smart Attendance - Maganghub</title>
+    
+    <!-- KONFIGURASI PWA (PROGRESSIVE WEB APP) -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0284c7">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Absensi Maganghub">
+    <link rel="apple-touch-icon" href="logo-maganghub.png">
+    <link rel="icon" type="image/png" href="logo-maganghub.png">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background-color: #f1f5f9;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        /* Background Animated Blobs */
+        .blob-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; overflow: hidden; background: #e2e8f0; }
+        .blob-1 { position: absolute; width: 350px; height: 350px; background: #c084fc; border-radius: 50%; filter: blur(80px); top: -100px; left: -100px; animation: float 8s infinite ease-in-out; }
+        .blob-2 { position: absolute; width: 300px; height: 300px; background: #60a5fa; border-radius: 50%; filter: blur(80px); bottom: 50px; right: -100px; animation: float 10s infinite ease-in-out reverse; }
+        .blob-3 { position: absolute; width: 250px; height: 250px; background: #34d399; border-radius: 50%; filter: blur(80px); top: 40%; left: 20%; animation: float 12s infinite ease-in-out; opacity: 0.6;}
+        
+        @keyframes float {
+            0% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-30px) scale(1.05); }
+            100% { transform: translateY(0) scale(1); }
+        }
+
+        /* Deep Glassmorphism Style untuk Modal & Tombol Sekunder */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.55);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
+        }
+        
+        .glass-input {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.95);
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.04);
+        }
+        
+        .mobile-container { max-width: 420px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; position: relative; }
+        #canvas { display: none; }
+        
+        @keyframes pulse-ring { 0% { transform: scale(0.8); opacity: 0.5; } 100% { transform: scale(1.5); opacity: 0; } }
+        .radar::before { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%; border: 2px solid #10b981; animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite; }
+
+        /* ========================================== */
+        /* ANIMASI ATMOSFER LANGIT REALISTIS          */
+        /* ========================================== */
+        @keyframes sun-corona {
+            0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.92; }
+            50% { transform: scale(1.09) rotate(8deg); opacity: 1; }
+        }
+        @keyframes ray-shimmer {
+            0%, 100% { opacity: 0.25; transform: rotate(-18deg) scaleY(1); }
+            50% { opacity: 0.5; transform: rotate(-15deg) scaleY(1.06); }
+        }
+        @keyframes cloud-parallax-back {
+            0% { transform: translateX(-25px); }
+            50% { transform: translateX(30px); }
+            100% { transform: translateX(-25px); }
+        }
+        @keyframes cloud-parallax-front {
+            0% { transform: translateX(35px); }
+            50% { transform: translateX(-35px); }
+            100% { transform: translateX(35px); }
+        }
+        @keyframes star-pulse {
+            0%, 100% { opacity: 0.2; transform: scale(0.75); }
+            50% { opacity: 1; transform: scale(1.25); }
+        }
+        @keyframes horizon-glow {
+            0%, 100% { opacity: 0.65; transform: scale(1); }
+            50% { opacity: 0.9; transform: scale(1.06); }
+        }
+
+        .anim-corona { animation: sun-corona 6s ease-in-out infinite; }
+        .anim-ray { animation: ray-shimmer 5s ease-in-out infinite; }
+        .anim-cloud-back { animation: cloud-parallax-back 16s ease-in-out infinite; }
+        .anim-cloud-front { animation: cloud-parallax-front 11s ease-in-out infinite; }
+        .anim-horizon { animation: horizon-glow 7s ease-in-out infinite; }
+        .anim-star-1 { animation: star-pulse 2.4s ease-in-out infinite; }
+        .anim-star-2 { animation: star-pulse 3.1s ease-in-out infinite 0.8s; }
+        .anim-star-3 { animation: star-pulse 2.7s ease-in-out infinite 1.5s; }
+        .anim-star-4 { animation: star-pulse 3.5s ease-in-out infinite 0.3s; }
+
+        /* Bentuk Awan Realistis Berlapis */
+        .realistic-cloud {
+            position: relative;
+            background: linear-gradient(180deg, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.18) 100%);
+            border-radius: 9999px;
+            filter: blur(1.5px);
+        }
+        .realistic-cloud::before,
+        .realistic-cloud::after {
+            content: '';
+            position: absolute;
+            background: inherit;
+            border-radius: 50%;
+        }
+        .realistic-cloud::before {
+            width: 52%;
+            height: 155%;
+            top: -55%;
+            left: 16%;
+        }
+        .realistic-cloud::after {
+            width: 38%;
+            height: 120%;
+            top: -35%;
+            right: 18%;
+        }
+    </style>
+</head>
+<body class="text-gray-800 antialiased selection:bg-purple-200">
+
+<div class="blob-bg">
+    <div class="blob-1"></div>
+    <div class="blob-2"></div>
+    <div class="blob-3"></div>
+</div>
+
+<!-- TOAST NOTIFICATION -->
+<div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 bg-gray-900/85 backdrop-blur-xl text-white px-5 py-3 rounded-full shadow-2xl transition-all duration-500 transform -translate-y-24 opacity-0 z-[70] flex items-center gap-3 border border-gray-700 w-max max-w-[90%]">
+    <span id="toast-icon" class="text-lg">✅</span>
+    <span id="toast-msg" class="text-sm font-semibold tracking-wide"></span>
+</div>
+
+<!-- BANNER INSTALL PWA (MUNCUL OTOMATIS JIKA DIDUKUNG BROWSER) -->
+<div id="pwa-install-banner" class="hidden fixed bottom-4 left-4 right-4 max-w-[390px] mx-auto z-50 bg-slate-900/90 backdrop-blur-xl text-white p-3.5 rounded-2xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+        <img src="logo-maganghub.png" alt="Icon" class="w-9 h-9 rounded-lg bg-white p-1 object-contain">
+        <div>
+            <p class="text-xs font-extrabold">Pasang Aplikasi Absensi</p>
+            <p class="text-[11px] text-slate-300">Akses lebih cepat dari layar utama HP</p>
+        </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+        <button onclick="dismissInstallBanner()" class="text-xs text-slate-400 px-2 py-1.5">Nanti</button>
+        <button onclick="triggerPwaInstall()" class="text-xs font-bold bg-sky-500 hover:bg-sky-400 text-white px-3 py-1.5 rounded-xl">Install</button>
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL 1: REGISTRASI IDENTITAS AWAL         -->
+<!-- ========================================== -->
+<div id="identity-modal" class="fixed inset-0 z-50 flex items-center justify-center px-4 opacity-0 pointer-events-none transition-opacity duration-500 bg-gray-900/60 backdrop-blur-md">
+    <div class="glass-panel rounded-[32px] p-6 w-full max-w-sm transform transition-transform duration-500 scale-95" id="identity-content">
+        <div class="text-center mb-6">
+            <div class="text-4xl mb-3">👋</div>
+            <h2 class="text-2xl font-black text-gray-800">Hello Great People!</h2>
+            <p class="text-xs text-gray-600 mt-1">Silakan isi identitasmu terlebih dahulu.</p>
+        </div>
+        
+        <div class="mb-4">
+            <label class="block text-xs font-bold text-gray-600 mb-1 ml-1">Nama Lengkap Peserta</label>
+            <input type="text" id="input-nama" class="glass-input w-full rounded-2xl p-4 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400 placeholder-gray-400 font-semibold" placeholder="Contoh: Naykala Vinara" autocomplete="off">
+        </div>
+
+        <div class="mb-4">
+            <label class="block text-xs font-bold text-gray-600 mb-1 ml-1">Nomor Peserta Magang</label>
+            <input type="text" id="input-nomor" class="glass-input w-full rounded-2xl p-4 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400 placeholder-gray-400 font-semibold" placeholder="Contoh: MH.26.02.999" autocomplete="off">
+        </div>
+
+        <div class="mb-6">
+            <label class="block text-xs font-bold text-gray-600 mb-1 ml-1">Unit Kerja Penempatan</label>
+            <input type="text" id="input-unit" class="glass-input w-full rounded-2xl p-4 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400 placeholder-gray-400 font-semibold" placeholder="Contoh: Divisi Operasi / Cabang Sukajadi" autocomplete="off">
+        </div>
+        
+        <button onclick="simpanIdentitas()" class="w-full py-4 px-4 rounded-2xl font-black text-white bg-gradient-to-r from-blue-600 to-teal-400 shadow-xl shadow-blue-500/30 hover:scale-[1.02] active:scale-95 transition-all">Simpan & Mulai</button>
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL KAMERA: AKTIF HANYA SAAT FOTO ABSENSI -->
+<!-- ========================================== -->
+<div id="camera-modal" class="fixed inset-0 z-[60] flex items-center justify-center px-4 py-6 opacity-0 pointer-events-none transition-opacity duration-300 bg-gray-900/80 backdrop-blur-md">
+    <div class="glass-panel rounded-[28px] p-5 w-full max-w-sm">
+        <div class="text-center mb-4">
+            <div class="text-3xl mb-2">📸</div>
+            <h2 class="text-xl font-extrabold text-gray-800" id="camera-modal-title">Foto Absensi</h2>
+            <p class="text-xs text-gray-600 mt-1" id="camera-modal-help">Pastikan wajah terlihat jelas sebelum mengambil foto.</p>
+        </div>
+        <div class="relative w-full overflow-hidden rounded-2xl bg-gray-950" style="aspect-ratio: 3/4;">
+            <video id="camera-stream" autoplay playsinline muted class="w-full h-full object-cover" style="transform:scaleX(-1);"></video>
+            <img id="captured-preview" alt="Pratinjau foto absensi" class="hidden w-full h-full object-cover" />
+        </div>
+        <p id="camera-status" class="text-xs text-center text-gray-600 mt-3 mb-4">Menyiapkan kamera...</p>
+        <div class="flex gap-2">
+            <button id="btn-camera-cancel" onclick="cancelCameraFlow()" class="flex-1 py-3 px-3 rounded-xl font-bold text-gray-600 bg-white/60">Batal</button>
+            <button id="btn-camera-capture" onclick="takeAttendancePhoto()" class="flex-1 py-3 px-3 rounded-xl font-bold text-white bg-gradient-to-r from-blue-600 to-cyan-500">Ambil Foto</button>
+            <button id="btn-camera-retake" onclick="retakeAttendancePhoto()" class="hidden flex-1 py-3 px-3 rounded-xl font-bold text-gray-700 bg-white/70">Foto Ulang</button>
+            <button id="btn-camera-use" onclick="useAttendancePhoto()" class="hidden flex-1 py-3 px-3 rounded-xl font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-500">Gunakan Foto</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL 2: RINGKASAN AKTIVITAS PULANG        -->
+<!-- ========================================== -->
+<div id="summary-modal" class="fixed inset-0 z-40 flex items-center justify-center px-4 opacity-0 pointer-events-none transition-opacity duration-300 bg-gray-900/60 backdrop-blur-md">
+    <div class="glass-panel rounded-[32px] p-6 w-full max-w-sm transform transition-transform duration-300 scale-95" id="modal-content">
+        <div class="text-center mb-4">
+            <div class="text-3xl mb-2">📝</div>
+            <h2 class="text-xl font-extrabold text-gray-800">Laporan Harian</h2>
+            <p class="text-xs text-gray-600 mt-1">Sampaikan list aktivitas magang Anda hari ini.</p>
+        </div>
+        
+        <textarea id="activity-text" rows="3" class="glass-input w-full rounded-2xl p-4 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-purple-400 placeholder-gray-500 resize-none mb-3 font-medium" placeholder="Contoh: Mengerjakan modul UI/UX..."></textarea>
+        
+        <div class="mb-5">
+            <p class="text-xs font-bold text-gray-600 mb-2 ml-1">Lampiran Bukti (PDF/Gambar)</p>
+            <label for="evidence-upload" class="glass-input flex items-center justify-center w-full px-4 py-3 rounded-2xl cursor-pointer hover:bg-white/60 transition-colors border-2 border-dashed border-gray-400/50">
+                <span id="file-name-display" class="text-sm text-gray-500 truncate max-w-[90%]">📎 Tap untuk pilih file...</span>
+                <input type="file" id="evidence-upload" class="hidden" accept=".pdf, .doc, .docx, image/png, image/jpeg, image/jpg" onchange="updateFileName('evidence-upload', 'file-name-display')">
+            </label>
+        </div>
+        
+        <div class="flex gap-3">
+            <button onclick="closeModal()" class="flex-1 py-3 px-4 rounded-xl font-bold text-gray-600 bg-white/40 hover:bg-white/60 transition-colors">Batal</button>
+            <button id="btn-submit-pulang" onclick="submitPulang()" class="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-gradient-to-r from-purple-600 to-pink-500 shadow-lg shadow-purple-500/30 hover:opacity-90 transition-opacity">Kirim & Pulang</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL 3: PENGAJUAN IZIN MAGANG             -->
+<!-- ========================================== -->
+<div id="izin-modal" class="fixed inset-0 z-40 flex items-center justify-center px-4 opacity-0 pointer-events-none transition-opacity duration-300 bg-gray-900/60 backdrop-blur-md">
+    <div class="glass-panel rounded-[32px] p-6 w-full max-w-sm transform transition-transform duration-300 scale-95" id="izin-modal-content">
+        <div class="text-center mb-4">
+            <div class="text-3xl mb-2">📋</div>
+            <h2 class="text-xl font-extrabold text-gray-800">Pengajuan Izin Magang</h2>
+            <p class="text-xs text-gray-600 mt-1">Pilih jenis izin dan unggah surat/dokumen pendukung.</p>
+        </div>
+
+        <div class="mb-3">
+            <label class="block text-xs font-bold text-gray-600 mb-1 ml-1">Jenis Izin</label>
+            <select id="izin-jenis" onchange="updateIzinHint()" class="glass-input w-full rounded-2xl p-3.5 text-sm text-gray-800 font-bold focus:outline-none focus:ring-2 focus:ring-amber-400">
+                <option value="IZIN">Izin Tidak Hadir</option>
+                <option value="IZIN_PAGI">Izin Datang Terlambat</option>
+                <option value="IZIN_PULANG_CEPAT">Izin Pulang Lebih Cepat</option>
+            </select>
+            <p id="izin-jenis-hint" class="text-[11px] text-amber-800/90 mt-1 ml-1 font-medium">Untuk ketidakhadiran penuh sepanjang hari kerja.</p>
+        </div>
+
+        <div class="mb-3">
+            <label class="block text-xs font-bold text-gray-600 mb-1 ml-1">Kategori Alasan</label>
+            <select id="izin-kategori" class="glass-input w-full rounded-2xl p-3 text-sm text-gray-800 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400">
+                <option value="Sakit">Sakit</option>
+                <option value="Keperluan Keluarga">Keperluan Keluarga</option>
+                <option value="Keperluan Kampus">Keperluan Kampus</option>
+                <option value="Mengikuti Seleksi di Perusahaan Lain">Mengikuti Seleksi di Perusahaan Lain</option>
+                <option value="Lainnya">Lainnya</option>
+            </select>
+        </div>
+        
+        <div class="mb-3">
+            <label class="block text-xs font-bold text-gray-600 mb-1 ml-1">Keterangan / Estimasi Jam</label>
+            <textarea id="izin-reason" rows="2" class="glass-input w-full rounded-2xl p-3 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-400 placeholder-gray-500 resize-none font-medium" placeholder="Tuliskan detail keterangan izin Anda..."></textarea>
+        </div>
+        
+        <div class="mb-5">
+            <p class="text-xs font-bold text-gray-600 mb-1 ml-1">Surat / Dokumen Pendukung <span class="text-red-500">*</span></p>
+            <label for="izin-upload" class="glass-input flex items-center justify-center w-full px-4 py-3 rounded-2xl cursor-pointer hover:bg-white/60 transition-colors border-2 border-dashed border-amber-500/50">
+                <span id="izin-file-display" class="text-sm text-gray-500 truncate max-w-[90%]">📎 Tap unggah surat (PDF/Foto)...</span>
+                <input type="file" id="izin-upload" class="hidden" accept=".pdf, .doc, .docx, image/png, image/jpeg, image/jpg" onchange="updateFileName('izin-upload', 'izin-file-display')">
+            </label>
+        </div>
+        
+        <div class="flex gap-3">
+            <button id="btn-cancel-izin" onclick="closeIzinModal()" class="flex-1 py-3 px-4 rounded-xl font-bold text-gray-600 bg-white/40 hover:bg-white/60 transition-colors">Batal</button>
+            <button id="btn-submit-izin" onclick="submitIzin()" class="flex-1 py-3 px-4 rounded-xl font-bold text-white bg-gradient-to-r from-amber-500 to-orange-500 shadow-lg shadow-amber-500/30 hover:opacity-90 transition-opacity">Kirim Izin</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- KONTEN UTAMA                               -->
+<!-- ========================================== -->
+<div class="mobile-container p-5 relative z-10">
+    
+    <!-- LOGO MAGANGHUB RESMI -->
+    <div class="w-full flex justify-center pt-2 pb-5">
+        <img src="logo-maganghub.png" alt="Logo Maganghub oleh Kemnaker" class="h-10 w-auto object-contain">
+    </div>
+
+    <div class="flex justify-between items-center mb-4">
+        <div>
+            <p id="greeting-name" class="text-xs font-bold text-gray-600 uppercase tracking-widest mb-0.5">Halo, Kandidat</p>
+            <h1 class="text-2xl font-black text-gray-900">
+                Smart Attendance
+            </h1>
+        </div>
+        <div id="status-badge"></div>
+    </div>
+
+    <!-- PANEL WAKTU BORDERLESS MINIMALIS & ATMOSFER REALISTIS -->
+    <div class="mb-5 relative">
+        <div id="time-illustration-box" class="relative w-full overflow-hidden rounded-[28px] transition-all duration-1000 flex flex-col justify-between p-5 text-white shadow-xl" style="aspect-ratio: 16/10; background: linear-gradient(160deg, #0284c7 0%, #38bdf8 65%, #7dd3fc 100%);">
+            <div id="sky-elements" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+            
+            <div class="relative z-10 flex justify-between items-start">
+                <span id="time-greeting-badge" class="bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-semibold tracking-wide">
+                    ☀️ Pagi Hari
+                </span>
+            </div>
+
+            <div class="relative z-10 mt-auto">
+                <p id="time-illustration-title" class="font-extrabold text-lg leading-snug tracking-tight drop-shadow">Selamat Pagi, Semangat Berkarya!</p>
+                <p id="time-illustration-sub" class="text-xs text-white/90 mt-0.5 font-medium">Awali hari dengan energi positif dan fokus terbaik.</p>
+            </div>
+        </div>
+        
+        <!-- AREA JAM & LOKASI BORDERLESS -->
+        <div class="flex justify-between items-center pt-4 px-1">
+            <div>
+                <p class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-0.5" id="current-date">Memuat...</p>
+                <p class="text-4xl font-black text-gray-900 tracking-tight tabular-nums" id="current-time">--:--:--</p>
+            </div>
+            
+            <div id="location-indicator" class="relative flex items-center justify-center w-11 h-11 bg-white/80 backdrop-blur-md rounded-full text-emerald-600 shadow-md transition-all">
+                <span class="text-xl relative z-10">📍</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- DURASI MAGANG -->
+    <div id="timer-block" class="hidden glass-panel rounded-2xl p-4 text-center mb-5 border-0">
+        <p class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Durasi Magang Hari Ini</p>
+        <p class="text-3xl font-black text-purple-700 tabular-nums" id="timer-text">00:00:00</p>
+    </div>
+
+    <!-- AREA TOMBOL AKSI -->
+    <div class="mt-auto pb-4 flex flex-col gap-3">
+        <button id="btn-action" class="w-full font-bold py-4 px-6 rounded-2xl transition-all duration-300 flex justify-center items-center gap-3 text-lg opacity-50 cursor-not-allowed bg-gray-200">
+            ⏳ Memuat sistem...
+        </button>
+
+        <button id="btn-izin" onclick="openIzinModal()" class="w-full font-bold py-3.5 px-5 rounded-2xl transition-all duration-300 flex justify-center items-center gap-2 text-sm bg-white/70 backdrop-blur-md text-amber-800 hover:bg-white/90 active:scale-95 shadow-sm">
+            📋 Pengajuan Izin Magang
+        </button>
+    </div>
+    <canvas id="canvas"></canvas>
+</div>
+
+<script>
+    const MIN_WORK_MS = 15000; 
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxIk5Cj7egJMwb8uo_ofav723jxy-hzTFJtt9Ej2nw06lMQibfgmIb87YVnfDeKKM1I/exec';
+    
+    let userLocation = null;
+    let attendanceProcessing = false;
+    let activeCameraStream = null;
+    let pendingAttendance = null;
+    let capturedAttendancePhoto = null;
+    let currentSkyTheme = '';
+    let deferredInstallPrompt = null;
+
+    // ==========================================
+    // REGISTRASI SERVICE WORKER & PWA INSTALL
+    // ==========================================
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('sw.js').catch((err) => {
+                console.warn('Service Worker tidak terdaftar:', err);
+            });
+        });
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const banner = document.getElementById('pwa-install-banner');
+        if (banner) banner.classList.remove('hidden');
+    });
+
+    async function triggerPwaInstall() {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') {
+            showToast('Aplikasi berhasil dipasang!', '📲');
+        }
+        deferredInstallPrompt = null;
+        dismissInstallBanner();
+    }
+
+    function dismissInstallBanner() {
+        const banner = document.getElementById('pwa-install-banner');
+        if (banner) banner.classList.add('hidden');
+    }
+
+    function initialize() {
+        cekIdentitasAwal(); 
+        setInterval(updateClockAndUI, 1000);
+        updateClockAndUI();
+        getLocation();
+    }
+
+    function cekIdentitasAwal() {
+        const nama = localStorage.getItem('nama_peserta');
+        const nomor = localStorage.getItem('nomor_magang');
+        const unit = localStorage.getItem('unit_kerja');
+        
+        if (!nama || !nomor || !unit) {
+            const modal = document.getElementById('identity-modal');
+            const content = document.getElementById('identity-content');
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => content.classList.remove('scale-95'), 10);
+        } else {
+            document.getElementById('greeting-name').innerText = `Halo, ${nama}`;
+        }
+    }
+
+    function simpanIdentitas() {
+        const nama = document.getElementById('input-nama').value;
+        const nomor = document.getElementById('input-nomor').value;
+        const unit = document.getElementById('input-unit').value;
+
+        if (!nama.trim() || !nomor.trim() || !unit.trim()) {
+            showToast("Nama, Nomor Magang, dan Unit Kerja wajib diisi!", "⚠️");
+            return;
+        }
+
+        localStorage.setItem('nama_peserta', nama.trim());
+        localStorage.setItem('nomor_magang', nomor.trim());
+        localStorage.setItem('unit_kerja', unit.trim());
+
+        document.getElementById('greeting-name').innerText = `Halo, ${nama.trim()}`;
+        showToast("Identitas berhasil disimpan!");
+
+        const modal = document.getElementById('identity-modal');
+        const content = document.getElementById('identity-content');
+        content.classList.add('scale-95');
+        setTimeout(() => modal.classList.add('opacity-0', 'pointer-events-none'), 300);
+    }
+
+    function showToast(msg, icon = '✅') {
+        const toast = document.getElementById('toast');
+        document.getElementById('toast-icon').innerText = icon;
+        document.getElementById('toast-msg').innerText = msg;
+        toast.classList.remove('-translate-y-24', 'opacity-0');
+        toast.classList.add('translate-y-0', 'opacity-100');
+        setTimeout(() => {
+            toast.classList.remove('translate-y-0', 'opacity-100');
+            toast.classList.add('-translate-y-24', 'opacity-0');
+        }, 3500);
+    }
+
+    function updateTimeIllustration(now) {
+        const hour = now.getHours();
+        let themeKey = '';
+        let bgGradient = '';
+        let badgeText = '';
+        let titleText = '';
+        let subText = '';
+        let skyHtml = '';
+
+        if (hour >= 0 && hour < 6) {
+            themeKey = 'DINI_HARI';
+            bgGradient = 'linear-gradient(170deg, #060913 0%, #111827 55%, #1e1b4b 100%)';
+            badgeText = '🌌 Dini Hari';
+            titleText = 'Waktunya Beristirahat';
+            subText = 'Selamat beristirahat, persiapkan energi untuk aktivitas esok.';
+            skyHtml = `
+                <div class="absolute top-5 right-7 w-12 h-12 rounded-full bg-slate-100 shadow-[0_0_35px_rgba(241,245,249,0.55)]">
+                    <div class="w-10 h-10 rounded-full bg-[#0d1323] -translate-x-2 -translate-y-1"></div>
+                </div>
+                <div class="anim-star-1 absolute top-7 left-10 w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_6px_#fff]"></div>
+                <div class="anim-star-2 absolute top-16 left-28 w-1 h-1 rounded-full bg-blue-200"></div>
+                <div class="anim-star-3 absolute top-9 left-44 w-1.5 h-1.5 rounded-full bg-amber-100"></div>
+                <div class="anim-star-4 absolute top-20 left-56 w-1 h-1 rounded-full bg-white"></div>
+            `;
+        } else if (hour >= 6 && hour < 12) {
+            themeKey = 'PAGI';
+            bgGradient = 'linear-gradient(165deg, #0284c7 0%, #38bdf8 55%, #bae6fd 100%)';
+            badgeText = '🌅 Pagi Hari';
+            titleText = 'Selamat Pagi, Semangat Berkarya!';
+            subText = 'Awali hari dengan energi positif dan fokus terbaik.';
+            skyHtml = `
+                <div class="anim-corona absolute -top-10 -right-10 w-44 h-44 rounded-full" style="background: radial-gradient(circle, rgba(254,249,195,0.95) 0%, rgba(253,224,71,0.45) 35%, rgba(253,224,71,0) 70%);"></div>
+                <div class="anim-ray absolute -top-8 right-6 w-32 h-52 origin-top" style="background: linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 100%); filter: blur(8px);"></div>
+                <div class="anim-cloud-back realistic-cloud w-28 h-8 top-12 left-6 opacity-60"></div>
+                <div class="anim-cloud-front realistic-cloud w-36 h-10 top-20 right-10 opacity-85"></div>
+            `;
+        } else if (hour >= 12 && hour < 15) {
+            themeKey = 'SIANG';
+            bgGradient = 'linear-gradient(165deg, #0369a1 0%, #0ea5e9 52%, #7dd3fc 100%)';
+            badgeText = '☀️ Siang Hari';
+            titleText = 'Selamat Siang, Tetap Fokus!';
+            subText = 'Jaga ritme kerja dan pastikan target hari ini tercapai.';
+            skyHtml = `
+                <div class="anim-corona absolute -top-12 right-4 w-48 h-48 rounded-full" style="background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(254,240,138,0.5) 32%, rgba(56,189,248,0) 70%);"></div>
+                <div class="anim-ray absolute -top-6 right-14 w-36 h-56 origin-top" style="background: linear-gradient(180deg, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0) 100%); filter: blur(10px);"></div>
+                <div class="anim-cloud-back realistic-cloud w-32 h-9 top-14 left-4 opacity-55"></div>
+                <div class="anim-cloud-front realistic-cloud w-40 h-11 top-22 right-6 opacity-90"></div>
+            `;
+        } else if (hour >= 15 && hour < 18) {
+            themeKey = 'SORE';
+            bgGradient = 'linear-gradient(165deg, #312e81 0%, #9d174d 45%, #ea580c 85%, #fbbf24 115%)';
+            badgeText = '🌇 Sore Hari';
+            titleText = 'Menjelang Waktu Pulang';
+            subText = 'Tuntaskan catatan aktivitas hari ini sebelum beristirahat.';
+            skyHtml = `
+                <div class="anim-horizon absolute -bottom-10 right-2 w-56 h-44 rounded-full" style="background: radial-gradient(circle, rgba(254,243,199,0.9) 0%, rgba(251,146,60,0.55) 40%, rgba(234,88,12,0) 72%);"></div>
+                <div class="anim-cloud-back realistic-cloud w-36 h-8 top-11 left-6 opacity-35"></div>
+                <div class="anim-cloud-front realistic-cloud w-28 h-7 top-18 right-14 opacity-25"></div>
+            `;
+        } else {
+            themeKey = 'MALAM';
+            bgGradient = 'linear-gradient(170deg, #090d16 0%, #172554 55%, #1e1b4b 100%)';
+            badgeText = '🌙 Malam Hari';
+            titleText = 'Selamat Malam, Terima Kasih';
+            subText = 'Apresiasi atas dedikasi dan kontribusi Anda hari ini.';
+            skyHtml = `
+                <div class="anim-corona absolute top-3 right-6 w-24 h-24 rounded-full flex items-center justify-center" style="background: radial-gradient(circle, rgba(254,249,195,0.35) 0%, rgba(254,249,195,0) 70%);">
+                    <div class="w-11 h-11 rounded-full bg-amber-50 shadow-[0_0_25px_rgba(254,243,199,0.85)]"></div>
+                </div>
+                <div class="anim-star-1 absolute top-8 left-12 w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_8px_#fff]"></div>
+                <div class="anim-star-2 absolute top-16 left-28 w-1 h-1 rounded-full bg-sky-200"></div>
+                <div class="anim-star-3 absolute top-10 left-44 w-1.5 h-1.5 rounded-full bg-amber-100 shadow-[0_0_6px_#fef3c7]"></div>
+                <div class="anim-star-4 absolute top-20 left-20 w-1 h-1 rounded-full bg-white"></div>
+            `;
+        }
+
+        if (currentSkyTheme !== themeKey) {
+            currentSkyTheme = themeKey;
+            const box = document.getElementById('time-illustration-box');
+            box.style.background = bgGradient;
+            document.getElementById('sky-elements').innerHTML = skyHtml;
+            document.getElementById('time-greeting-badge').innerText = badgeText;
+            document.getElementById('time-illustration-title').innerText = titleText;
+            document.getElementById('time-illustration-sub').innerText = subText;
+        }
+    }
+
+    function updateClockAndUI() {
+        const now = new Date();
+        document.getElementById('current-time').textContent = now.toLocaleTimeString('id-ID', { hour12: false });
+        document.getElementById('current-date').textContent = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
+        updateTimeIllustration(now);
+
+        const totalMinutes = now.getHours() * 60 + now.getMinutes();
+        const isLockedWindow = totalMinutes < 360; // 00:00 - 05:59
+        const isPagiWindow = totalMinutes >= 360 && totalMinutes <= 719; // 06:00 - 11:59
+
+        const todayKey = now.toDateString();
+        const savedDateKey = localStorage.getItem('attendance_date_key');
+
+        if (savedDateKey !== todayKey) {
+            localStorage.removeItem('waktu_masuk');
+            localStorage.removeItem('waktu_pulang');
+            localStorage.removeItem('status_izin');
+            localStorage.removeItem('izin_pagi_note');
+            localStorage.setItem('attendance_date_key', todayKey);
+        }
+
+        let waktuMasuk = localStorage.getItem('waktu_masuk');
+        let waktuPulang = localStorage.getItem('waktu_pulang');
+        let statusIzin = localStorage.getItem('status_izin');
+        let izinPagiNote = localStorage.getItem('izin_pagi_note');
+
+        renderUI(now, isLockedWindow, isPagiWindow, waktuMasuk, waktuPulang, statusIzin, izinPagiNote);
+    }
+
+    function renderUI(now, isLockedWindow, isPagiWindow, waktuMasuk, waktuPulang, statusIzin, izinPagiNote) {
+        const statusBadge = document.getElementById('status-badge');
+        const timerBlock = document.getElementById('timer-block');
+        const timerText = document.getElementById('timer-text');
+        const btn = document.getElementById('btn-action');
+        const btnIzin = document.getElementById('btn-izin');
+
+        if (attendanceProcessing) {
+            setupProcessingButton(btn);
+            if (btnIzin) btnIzin.classList.add('hidden');
+            return;
+        }
+
+        // 1. ZONA TERKUNCI (00:00 - 05:59)
+        if (isLockedWindow) {
+            statusBadge.innerHTML = '<span class="bg-slate-700/15 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1">🔒 Tunggu Sesi Pagi</span>';
+            timerBlock.classList.add('hidden');
+            setupButton(btn, "🔒 Tunggu Sesi Pagi", "bg-white/60 text-gray-500", true, null);
+            if (btnIzin) btnIzin.classList.add('hidden');
+            return;
+        }
+
+        // 2. BADGE SESI MASUK / SESI PULANG
+        if (isPagiWindow) {
+            statusBadge.innerHTML = '<span class="bg-blue-500/15 text-blue-700 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1">☀️ Sesi Masuk</span>';
+        } else {
+            statusBadge.innerHTML = '<span class="bg-purple-500/15 text-purple-700 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1">🌙 Sesi Pulang</span>';
+        }
+
+        // 3. TIMER DURASI MAGANG
+        if (waktuMasuk && !waktuPulang && !statusIzin) {
+            timerBlock.classList.remove('hidden');
+            const diff = now.getTime() - parseInt(waktuMasuk);
+            const h = String(Math.floor(diff / (1000 * 60 * 60))).padStart(2, '0');
+            const m = String(Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))).padStart(2, '0');
+            const s = String(Math.floor((diff % (1000 * 60)) / 1000)).padStart(2, '0');
+            timerText.innerText = `${h}:${m}:${s}`;
+        } else {
+            timerBlock.classList.add('hidden');
+        }
+
+        // 4. JIKA IZIN TIDAK HADIR SUDAH TERCATAT
+        if (statusIzin) {
+            setupButton(btn, `📋 ${statusIzin}`, "bg-amber-500 text-white shadow-xl shadow-amber-500/30", true, null);
+            if (btnIzin) btnIzin.classList.add('hidden');
+            return;
+        }
+
+        // 5. VISIBILITAS TOMBOL PENGAJUAN IZIN MAGANG
+        if (btnIzin) {
+            if (waktuPulang) {
+                btnIzin.classList.add('hidden');
+            } else {
+                btnIzin.classList.remove('hidden');
+            }
+        }
+
+        // 6. LOGIKA TOMBOL UTAMA SESUAI SESI
+        if (isPagiWindow) {
+            if (!waktuMasuk && !izinPagiNote) {
+                setupButton(btn, "☀️ Rekam Absen Datang", "bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xl shadow-blue-500/35", false, "PAGI");
+            } else if (izinPagiNote && !waktuMasuk) {
+                setupButton(btn, "🌅 Izin Datang Terlambat Tercatat", "bg-white/70 text-amber-800", true, null);
+            } else {
+                setupButton(btn, "🔒 Sudah Absen Datang", "bg-white/60 text-gray-500", true, null);
+            }
+        } else {
+            if (waktuPulang) {
+                setupButton(btn, "🎉 Good Job! Yuk Kita Pulang.. ", "bg-emerald-500 text-white shadow-xl shadow-emerald-500/35", true, null);
+            } else if (waktuMasuk) {
+                const diff = now.getTime() - parseInt(waktuMasuk);
+                if (diff >= MIN_WORK_MS) {
+                    setupButton(btn, "🌙 Rekam Absen Pulang", "bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-xl shadow-purple-500/35", false, "PULANG");
+                } else {
+                    const sisaMenit = Math.ceil((MIN_WORK_MS - diff) / 60000);
+                    setupButton(btn, `🔒 Tunggu ${sisaMenit} Menit Lagi`, "bg-white/60 text-gray-500", true, null);
+                }
+            } else {
+                const labelPulang = izinPagiNote ? "🌙 Rekam Absen Pulang (Pasca Izin)" : "🌙 Rekam Absen Pulang";
+                setupButton(btn, labelPulang, "bg-gradient-to-r from-orange-400 to-red-500 text-white shadow-xl shadow-orange-500/35", false, "PULANG");
+            }
+        }
+    }
+
+    function setupProcessingButton(btn) {
+        btn.className = 'w-full font-extrabold py-4 px-6 rounded-2xl flex justify-center items-center gap-3 text-lg backdrop-blur-md bg-gray-500 text-white shadow-lg opacity-80 cursor-not-allowed';
+        btn.innerHTML = '<span class="animate-spin inline-block">⏳</span> Sedang mengirim data...';
+        btn.disabled = true;
+        btn.onclick = null;
+    }
+
+    function setupButton(btn, text, classes, disabled, actionType) {
+        if (attendanceProcessing) {
+            setupProcessingButton(btn);
+            return;
+        }
+
+        btn.className = `w-full font-extrabold py-4 px-6 rounded-2xl transition-all duration-300 flex justify-center items-center gap-2 text-lg backdrop-blur-md ${classes}`;
+        btn.innerHTML = text;
+        btn.disabled = disabled;
+        
+        if (disabled) {
+            btn.classList.add('opacity-75', 'cursor-not-allowed');
+            btn.classList.remove('hover:scale-[1.02]', 'active:scale-95');
+            btn.onclick = null;
+        } else {
+            btn.classList.remove('opacity-75', 'cursor-not-allowed');
+            btn.classList.add('hover:scale-[1.02]', 'active:scale-95');
+            btn.onclick = () => {
+                if (attendanceProcessing) return;
+                if(!localStorage.getItem('nama_peserta')) { cekIdentitasAwal(); return; }
+                if(actionType === 'PULANG') openModal();
+                else beginCameraFlow({ jenis: 'PAGI', catatan: null, fileBukti: null, returnToSummary: false });
+            };
+        }
+    }
+
+    function updateFileName(inputId, displayId) {
+        const input = document.getElementById(inputId);
+        const display = document.getElementById(displayId);
+        if (input.files && input.files.length > 0) {
+            display.innerText = `📄 ${input.files[0].name}`;
+            display.classList.remove('text-gray-500');
+            display.classList.add('text-purple-700', 'font-bold');
+        } else {
+            display.innerText = inputId === 'izin-upload' ? '📎 Tap unggah surat (PDF/Foto)...' : '📎 Tap untuk pilih file...';
+            display.classList.remove('text-purple-700', 'font-bold');
+            display.classList.add('text-gray-500');
+        }
+    }
+
+    // ==========================================
+    // KONTROL MODAL PULANG
+    // ==========================================
+    function openModal() {
+        if (!userLocation) { showToast("Mencari titik lokasi GPS...", "📡"); return; }
+        
+        document.getElementById('activity-text').value = '';
+        document.getElementById('evidence-upload').value = '';
+        updateFileName('evidence-upload', 'file-name-display');
+        
+        const modal = document.getElementById('summary-modal');
+        const content = document.getElementById('modal-content');
+        modal.classList.remove('opacity-0', 'pointer-events-none');
+        setTimeout(() => content.classList.remove('scale-95'), 10);
+    }
+
+    function closeModal() {
+        const modal = document.getElementById('summary-modal');
+        const content = document.getElementById('modal-content');
+        content.classList.add('scale-95');
+        setTimeout(() => modal.classList.add('opacity-0', 'pointer-events-none'), 150);
+    }
+
+    function submitPulang() {
+        if (attendanceProcessing) return;
+
+        const activity = document.getElementById('activity-text').value;
+        const fileInput = document.getElementById('evidence-upload');
+        
+        if (!activity.trim()) {
+            showToast("Mohon isi ringkasan aktivitas!", "⚠️");
+            document.getElementById('activity-text').focus();
+            return;
+        }
+        
+        const evidenceFile = fileInput.files.length > 0 ? fileInput.files[0] : null;
+        beginCameraFlow({ jenis: 'PULANG', catatan: activity, fileBukti: evidenceFile, returnToSummary: true });
+    }
+
+    function setPulangModalProcessing(isProcessing) {
+        const submitBtn = document.getElementById('btn-submit-pulang');
+        const cancelBtn = document.querySelector('#summary-modal button[onclick="closeModal()"]');
+
+        if (submitBtn) {
+            submitBtn.disabled = isProcessing;
+            submitBtn.innerHTML = isProcessing ? '<span class="animate-spin inline-block">⏳</span> Mengirim...' : 'Kirim & Pulang';
+            submitBtn.classList.toggle('opacity-60', isProcessing);
+            submitBtn.classList.toggle('cursor-not-allowed', isProcessing);
+        }
+        if (cancelBtn) {
+            cancelBtn.disabled = isProcessing;
+            cancelBtn.classList.toggle('opacity-50', isProcessing);
+            cancelBtn.classList.toggle('cursor-not-allowed', isProcessing);
+        }
+    }
+
+    // ==========================================
+    // KONTROL MODAL PENGAJUAN IZIN MAGANG
+    // ==========================================
+    function updateIzinHint() {
+        const jenis = document.getElementById('izin-jenis').value;
+        const hint = document.getElementById('izin-jenis-hint');
+        if (jenis === 'IZIN') {
+            hint.innerText = 'Untuk ketidakhadiran penuh sepanjang hari kerja.';
+        } else if (jenis === 'IZIN_PAGI') {
+            hint.innerText = 'Untuk datang terlambat di pagi hari. Tetap lakukan absen pulang saat selesai.';
+        } else if (jenis === 'IZIN_PULANG_CEPAT') {
+            hint.innerText = 'Untuk pulang sebelum jam kerja selesai. Sesi hari ini otomatis ditutup.';
+        }
+    }
+
+    function openIzinModal() {
+        if (attendanceProcessing) return;
+        if (!localStorage.getItem('nama_peserta')) { cekIdentitasAwal(); return; }
+        if (!userLocation) { showToast("Mencari titik lokasi GPS...", "📡"); return; }
+
+        const waktuMasuk = localStorage.getItem('waktu_masuk');
+        const selectJenis = document.getElementById('izin-jenis');
+
+        if (waktuMasuk) {
+            selectJenis.value = 'IZIN_PULANG_CEPAT';
+        } else {
+            selectJenis.value = 'IZIN';
+        }
+        updateIzinHint();
+
+        document.getElementById('izin-kategori').selectedIndex = 0;
+        document.getElementById('izin-reason').value = '';
+        document.getElementById('izin-upload').value = '';
+        updateFileName('izin-upload', 'izin-file-display');
+
+        const modal = document.getElementById('izin-modal');
+        const content = document.getElementById('izin-modal-content');
+        modal.classList.remove('opacity-0', 'pointer-events-none');
+        setTimeout(() => content.classList.remove('scale-95'), 10);
+    }
+
+    function closeIzinModal() {
+        if (attendanceProcessing) return;
+        const modal = document.getElementById('izin-modal');
+        const content = document.getElementById('izin-modal-content');
+        content.classList.add('scale-95');
+        setTimeout(() => modal.classList.add('opacity-0', 'pointer-events-none'), 150);
+    }
+
+    function setIzinModalProcessing(isProcessing) {
+        const submitBtn = document.getElementById('btn-submit-izin');
+        const cancelBtn = document.getElementById('btn-cancel-izin');
+
+        if (submitBtn) {
+            submitBtn.disabled = isProcessing;
+            submitBtn.innerHTML = isProcessing ? '<span class="animate-spin inline-block">⏳</span> Mengirim...' : 'Kirim Izin';
+            submitBtn.classList.toggle('opacity-60', isProcessing);
+            submitBtn.classList.toggle('cursor-not-allowed', isProcessing);
+        }
+        if (cancelBtn) {
+            cancelBtn.disabled = isProcessing;
+            cancelBtn.classList.toggle('opacity-50', isProcessing);
+            cancelBtn.classList.toggle('cursor-not-allowed', isProcessing);
+        }
+    }
+
+    function submitIzin() {
+        if (attendanceProcessing) return;
+        if (!userLocation) { showToast("Lokasi GPS belum ditemukan!", "📡"); return; }
+
+        const jenisIzin = document.getElementById('izin-jenis').value;
+        const kategori = document.getElementById('izin-kategori').value;
+        const reason = document.getElementById('izin-reason').value;
+        const fileInput = document.getElementById('izin-upload');
+
+        if (!reason.trim()) {
+            showToast("Mohon isi keterangan / alasan izin!", "⚠️");
+            document.getElementById('izin-reason').focus();
+            return;
+        }
+
+        if (!fileInput.files || fileInput.files.length === 0) {
+            showToast("Wajib melampirkan surat / dokumen pendukung!", "📎");
+            return;
+        }
+
+        const dokumenIzin = fileInput.files[0];
+        const labelJenis = jenisIzin === 'IZIN_PAGI' 
+            ? 'Izin Datang Terlambat' 
+            : (jenisIzin === 'IZIN_PULANG_CEPAT' ? 'Izin Pulang Lebih Cepat' : 'Izin Tidak Hadir');
+        const catatanLengkap = `[${labelJenis} - ${kategori}] ${reason.trim()}`;
+
+        setIzinModalProcessing(true);
+        eksekusiTransaksi(jenisIzin, catatanLengkap, dokumenIzin, null, `${labelJenis} (${kategori})`);
+    }
+
+    // ==========================================
+    // KONTROL MODAL KAMERA ON-DEMAND
+    // ==========================================
+    function showCameraModal() {
+        const modal = document.getElementById('camera-modal');
+        modal.classList.remove('opacity-0', 'pointer-events-none');
+    }
+
+    function hideCameraModal() {
+        const modal = document.getElementById('camera-modal');
+        modal.classList.add('opacity-0', 'pointer-events-none');
+    }
+
+    function stopCamera() {
+        if (activeCameraStream) {
+            activeCameraStream.getTracks().forEach(track => track.stop());
+            activeCameraStream = null;
+        }
+        const video = document.getElementById('camera-stream');
+        if (video) video.srcObject = null;
+    }
+
+    async function startCamera() {
+        const video = document.getElementById('camera-stream');
+        const status = document.getElementById('camera-status');
+        try {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error('Browser tidak mendukung akses kamera.');
+            }
+            stopCamera();
+            activeCameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+            video.srcObject = activeCameraStream;
+            video.classList.remove('hidden');
+            document.getElementById('captured-preview').classList.add('hidden');
+            await video.play();
+            status.innerText = 'Posisikan wajah Anda, lalu tekan Ambil Foto.';
+            return true;
+        } catch (err) {
+            console.error('Akses kamera gagal:', err);
+            status.innerText = 'Kamera tidak dapat diakses. Periksa izin kamera dan coba lagi.';
+            showToast('Akses kamera gagal. Pastikan izin kamera aktif.', '⚠️');
+            stopCamera();
+            return false;
+        }
+    }
+
+    async function beginCameraFlow(data) {
+        if (attendanceProcessing) return;
+        if (!userLocation) {
+            showToast('Lokasi belum ditemukan!', '📡');
+            return;
+        }
+        pendingAttendance = data;
+        capturedAttendancePhoto = null;
+        document.getElementById('camera-modal-title').innerText = data.jenis === 'PULANG' ? 'Foto Absen Pulang' : 'Foto Absen Datang';
+        document.getElementById('camera-modal-help').innerText = 'Periksa posisi dan kejelasan wajah. Anda bisa mengulang foto sebelum mengirim.';
+        document.getElementById('btn-camera-capture').classList.remove('hidden');
+        document.getElementById('btn-camera-retake').classList.add('hidden');
+        document.getElementById('btn-camera-use').classList.add('hidden');
+        document.getElementById('btn-camera-cancel').disabled = false;
+        showCameraModal();
+        await startCamera();
+    }
+
+    function takeAttendancePhoto() {
+        const video = document.getElementById('camera-stream');
+        const canvas = document.getElementById('canvas');
+        if (!video.videoWidth || !video.videoHeight) {
+            showToast('Kamera belum siap. Tunggu sebentar lalu coba lagi.', '⚠️');
+            return;
+        }
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const context = canvas.getContext('2d');
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        context.translate(canvas.width, 0);
+        context.scale(-1, 1);
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        capturedAttendancePhoto = canvas.toDataURL('image/jpeg', 0.85);
+        const preview = document.getElementById('captured-preview');
+        preview.src = capturedAttendancePhoto;
+        preview.classList.remove('hidden');
+        video.classList.add('hidden');
+        stopCamera();
+        document.getElementById('camera-status').innerText = 'Periksa foto Anda. Pilih Foto Ulang jika belum jelas, atau Gunakan Foto untuk melanjutkan.';
+        document.getElementById('btn-camera-capture').classList.add('hidden');
+        document.getElementById('btn-camera-retake').classList.remove('hidden');
+        document.getElementById('btn-camera-use').classList.remove('hidden');
+    }
+
+    async function retakeAttendancePhoto() {
+        capturedAttendancePhoto = null;
+        document.getElementById('captured-preview').classList.add('hidden');
+        document.getElementById('btn-camera-retake').classList.add('hidden');
+        document.getElementById('btn-camera-use').classList.add('hidden');
+        document.getElementById('btn-camera-capture').classList.remove('hidden');
+        await startCamera();
+    }
+
+    function useAttendancePhoto() {
+        if (!capturedAttendancePhoto || !pendingAttendance) {
+            showToast('Silakan ambil foto terlebih dahulu.', '⚠️');
+            return;
+        }
+        const data = pendingAttendance;
+        const foto = capturedAttendancePhoto;
+        pendingAttendance = null;
+        hideCameraModal();
+        stopCamera();
+        document.getElementById('camera-stream').classList.remove('hidden');
+        document.getElementById('captured-preview').classList.add('hidden');
+        if (data.returnToSummary) {
+            closeModal();
+        }
+        eksekusiTransaksi(data.jenis, data.catatan, data.fileBukti, foto, null);
+        capturedAttendancePhoto = null;
+    }
+
+    function cancelCameraFlow() {
+        const data = pendingAttendance;
+        pendingAttendance = null;
+        capturedAttendancePhoto = null;
+        stopCamera();
+        hideCameraModal();
+        document.getElementById('camera-stream').classList.remove('hidden');
+        document.getElementById('captured-preview').classList.add('hidden');
+        if (data && data.returnToSummary) {
+            const modal = document.getElementById('summary-modal');
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => document.getElementById('modal-content').classList.remove('scale-95'), 10);
+        }
+    }
+
+    function getLocation() {
+        const ind = document.getElementById('location-indicator');
+        if (navigator.geolocation) {
+            navigator.geolocation.watchPosition(
+                (pos) => {
+                    userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    ind.classList.add('radar');
+                },
+                () => { ind.classList.remove('radar'); ind.classList.replace('text-emerald-600', 'text-red-500'); }
+            );
+        }
+    }
+
+    // ==========================================
+    // PENGIRIMAN DATA (PAGI, PULANG, DAN IZIN)
+    // ==========================================
+    function eksekusiTransaksi(jenis, catatan, fileBukti, fotoBase64, kategoriIzin) {
+        if (attendanceProcessing) return;
+
+        if (!userLocation) {
+            showToast("Lokasi belum ditemukan!", "📡");
+            return;
+        }
+
+        attendanceProcessing = true;
+        const btn = document.getElementById('btn-action');
+        setupProcessingButton(btn);
+
+        try {
+            const isIzinType = jenis.startsWith('IZIN');
+
+            if (!isIzinType && !fotoBase64) {
+                throw new Error('Foto absensi belum tersedia.');
+            }
+
+            const nowObj = new Date();
+            const nowMs = nowObj.getTime();
+            
+            let payload = {
+                nama_peserta: localStorage.getItem('nama_peserta'),
+                nomor_magang: localStorage.getItem('nomor_magang'),
+                unit_kerja: localStorage.getItem('unit_kerja'),
+                waktu: nowObj.toLocaleString('id-ID'),
+                jenis: jenis,
+                kategori_izin: kategoriIzin || null,
+                lokasi: userLocation,
+                catatan_aktivitas: catatan || null,
+                foto_base64: fotoBase64 || null,
+                file_bukti_nama: fileBukti ? fileBukti.name : null,
+                file_bukti_base64: null,
+                file_bukti_mime: fileBukti ? fileBukti.type : null
+            };
+            
+            const kirimKeDatabase = (finalPayload) => {
+                fetch(APPS_SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(finalPayload)
+                })
+                .then(() => {
+                    localStorage.setItem('attendance_date_key', nowObj.toDateString());
+
+                    if (jenis === 'PAGI') {
+                        localStorage.setItem('waktu_masuk', nowMs.toString());
+                        showToast("Absen Datang berhasil dicatat!");
+                    } else if (jenis === 'PULANG') {
+                        localStorage.setItem('waktu_pulang', nowMs.toString());
+                        showToast("Absen & Laporan terkirim. Selamat beristirahat!", "🎉");
+                    } else if (jenis === 'IZIN') {
+                        localStorage.setItem('status_izin', kategoriIzin || 'Izin Tidak Hadir');
+                        showToast("Pengajuan Izin Tidak Hadir berhasil dikirim!", "📋");
+                    } else if (jenis === 'IZIN_PAGI') {
+                        localStorage.setItem('izin_pagi_note', kategoriIzin || 'Izin Datang Terlambat');
+                        showToast("Izin Datang Terlambat tercatat!", "🌅");
+                    } else if (jenis === 'IZIN_PULANG_CEPAT') {
+                        localStorage.setItem('waktu_pulang', nowMs.toString());
+                        showToast("Izin Pulang Lebih Cepat tercatat. Hati-hati di jalan!", "🏃");
+                    }
+
+                    if(navigator.vibrate) navigator.vibrate(50);
+
+                    attendanceProcessing = false;
+                    setPulangModalProcessing(false);
+                    setIzinModalProcessing(false);
+                    if (isIzinType) closeIzinModal();
+                    updateClockAndUI();
+                })
+                .catch(err => {
+                    console.error("Error detail:", err);
+                    showToast("Gagal mengirim data! Periksa koneksi internet.", "❌");
+
+                    attendanceProcessing = false;
+                    setPulangModalProcessing(false);
+                    setIzinModalProcessing(false);
+                    updateClockAndUI();
+                });
+            };
+
+            if (fileBukti) {
+                const reader = new FileReader();
+
+                reader.onload = function(e) {
+                    payload.file_bukti_base64 = e.target.result;
+                    kirimKeDatabase(payload);
+                };
+
+                reader.onerror = function(err) {
+                    console.error("FileReader error:", err);
+                    showToast("Gagal membaca file bukti! Silakan coba lagi.", "❌");
+                    attendanceProcessing = false;
+                    setPulangModalProcessing(false);
+                    setIzinModalProcessing(false);
+                    updateClockAndUI();
+                };
+
+                reader.readAsDataURL(fileBukti);
+            } else {
+                kirimKeDatabase(payload);
+            }
+        } catch (err) {
+            console.error("Proses absensi error:", err);
+            showToast("Absensi gagal diproses. Silakan coba lagi.", "❌");
+            attendanceProcessing = false;
+            setPulangModalProcessing(false);
+            setIzinModalProcessing(false);
+            updateClockAndUI();
+        }
+    }
+
+    initialize();
+</script>
+
+</body>
+</html>
