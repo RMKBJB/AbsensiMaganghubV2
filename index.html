@@ -563,7 +563,7 @@
     let lastAnnouncementFetchMs = 0;
 
     // ==========================================
-    // DATA REFERENSI FALLBACK (UNTUK UJI FRONTEND)
+    // DATA REFERENSI FALLBACK (UNTUK UJI OFFLINE)
     // ==========================================
     const MOCK_PARTICIPANTS = {
         'MH.26.01.0001': { nip: 'MH.26.01.0001', nama: 'Naykala Vinara', unit: 'Divisi Human Capital' },
@@ -588,8 +588,37 @@
     ];
 
     // ==========================================
-    // HELPER FORMAT ANGKA & NIP (MH.XX.XX.XXXX)
+    // HELPER DOM, STORAGE, ANGKA & NIP
     // ==========================================
+    function byId(id) {
+        return document.getElementById(id);
+    }
+
+    function setText(id, text) {
+        const el = byId(id);
+        if (el) el.innerText = text;
+    }
+
+    function safeGetStorage(key) {
+        try {
+            return localStorage.getItem(key);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function safeSetStorage(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch (e) {}
+    }
+
+    function safeRemoveStorage(key) {
+        try {
+            localStorage.removeItem(key);
+        } catch (e) {}
+    }
+
     function pad2(num) {
         return String(num).padStart(2, '0');
     }
@@ -600,6 +629,11 @@
         const d = new Date(parsed);
         if (!Number.isFinite(d.getTime())) return '-';
         return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+
+    function formatClockHhMmSs(dateObj) {
+        const d = (dateObj instanceof Date && Number.isFinite(dateObj.getTime())) ? dateObj : new Date();
+        return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
     }
 
     function formatNipDigits(rawValue) {
@@ -623,7 +657,29 @@
     }
 
     function handleNipMasking(inputEl) {
+        if (!inputEl) return;
         inputEl.value = formatNipDigits(inputEl.value);
+    }
+
+    async function fetchJsonSafe(url, options = {}) {
+        const res = await fetch(url, options);
+        const rawText = await res.text();
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status} (${res.statusText || 'Server Error'})`);
+        }
+        if (!rawText || !rawText.trim()) {
+            throw new Error('Respons server kosong.');
+        }
+        let parsed = null;
+        try {
+            parsed = JSON.parse(rawText);
+        } catch (parseErr) {
+            throw new Error('Respons server bukan JSON valid (periksa izin Web App Anyone).');
+        }
+        if (!parsed || typeof parsed !== 'object') {
+            throw new Error('Struktur data server tidak valid.');
+        }
+        return parsed;
     }
 
     // ==========================================
@@ -640,7 +696,7 @@
     window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         deferredInstallPrompt = e;
-        const banner = document.getElementById('pwa-install-banner');
+        const banner = byId('pwa-install-banner');
         if (banner) banner.classList.remove('hidden');
     });
 
@@ -656,7 +712,7 @@
     }
 
     function dismissInstallBanner() {
-        const banner = document.getElementById('pwa-install-banner');
+        const banner = byId('pwa-install-banner');
         if (banner) banner.classList.add('hidden');
     }
 
@@ -688,19 +744,16 @@
     }
 
     async function syncAnnouncementsOnly(notifyIfNew = false) {
-        const nip = ensureFullNipWithPrefix(localStorage.getItem('nomor_magang'));
-        const unit = localStorage.getItem('unit_kerja');
+        const nip = ensureFullNipWithPrefix(safeGetStorage('nomor_magang'));
+        const unit = safeGetStorage('unit_kerja');
         if (!nip || !unit) return;
 
         lastAnnouncementFetchMs = Date.now();
 
         try {
-            const res = await fetch(`${APPS_SCRIPT_URL}?action=getAnnouncements&unit=${encodeURIComponent(unit)}&nip=${encodeURIComponent(nip)}&_t=${Date.now()}`);
-            if (res.ok) {
-                const json = await res.json();
-                if (json && json.status === 'ok' && Array.isArray(json.announcements)) {
-                    renderAnnouncements(json.announcements, notifyIfNew);
-                }
+            const json = await fetchJsonSafe(`${APPS_SCRIPT_URL}?action=getAnnouncements&unit=${encodeURIComponent(unit)}&nip=${encodeURIComponent(nip)}&_t=${Date.now()}`);
+            if (json.status === 'ok' && Array.isArray(json.announcements)) {
+                renderAnnouncements(json.announcements, notifyIfNew);
             }
         } catch (err) {
             // Silent fail pada background polling
@@ -719,19 +772,19 @@
     }
 
     function cekIdentitasAwal() {
-        const nama = localStorage.getItem('nama_peserta');
-        const rawNomor = localStorage.getItem('nomor_magang');
-        const unit = localStorage.getItem('unit_kerja');
+        const nama = safeGetStorage('nama_peserta');
+        const rawNomor = safeGetStorage('nomor_magang');
+        const unit = safeGetStorage('unit_kerja');
         
         if (!nama || !rawNomor || !unit) {
             tampilkanModalRegistrasi();
         } else {
             const fullNomor = ensureFullNipWithPrefix(rawNomor);
             if (fullNomor !== rawNomor) {
-                localStorage.setItem('nomor_magang', fullNomor);
+                safeSetStorage('nomor_magang', fullNomor);
             }
             terapkanProfilKeHeader(nama, fullNomor, unit);
-            const localStreak = parseInt(localStorage.getItem('streak_disiplin') || '0', 10);
+            const localStreak = parseInt(safeGetStorage('streak_disiplin') || '0', 10);
             updateAppraisalUI(evaluateStreakMilestone(localStreak));
             sinkronkanSesiServer(fullNomor);
         }
@@ -739,28 +792,31 @@
 
     function tampilkanModalRegistrasi() {
         resetTahapNip();
-        const modal = document.getElementById('identity-modal');
-        const content = document.getElementById('identity-content');
+        const modal = byId('identity-modal');
+        const content = byId('identity-content');
+        if (!modal) return;
         modal.classList.remove('opacity-0', 'pointer-events-none');
         setTimeout(() => {
-            content.classList.remove('scale-95');
-            document.getElementById('input-nip').focus();
+            if (content) content.classList.remove('scale-95');
+            const inputNip = byId('input-nip');
+            if (inputNip) inputNip.focus();
         }, 50);
     }
 
     function bukaModalGantiAkun() {
         if (attendanceProcessing) return;
-        const nipAktif = localStorage.getItem('nomor_magang') || '';
+        const nipAktif = safeGetStorage('nomor_magang') || '';
         tampilkanModalRegistrasi();
-        if (nipAktif) {
-            document.getElementById('input-nip').value = formatNipDigits(nipAktif);
+        const inputNip = byId('input-nip');
+        if (nipAktif && inputNip) {
+            inputNip.value = formatNipDigits(nipAktif);
         }
     }
 
     function terapkanProfilKeHeader(nama, nomor, unit) {
         const fullNip = ensureFullNipWithPrefix(nomor);
-        document.getElementById('greeting-name').innerText = `Halo, ${nama}`;
-        document.getElementById('header-unit-badge').innerText = `${fullNip} • ${unit}`;
+        setText('greeting-name', `Halo, ${nama || 'Peserta'}`);
+        setText('header-unit-badge', `${fullNip} • ${unit || '-'}`);
     }
 
     // ==========================================
@@ -768,21 +824,24 @@
     // ==========================================
     function resetTahapNip() {
         candidateDraftAuth = null;
-        const inputNip = document.getElementById('input-nip');
-        const wrapper = document.getElementById('nip-input-wrapper');
-        inputNip.disabled = false;
-        wrapper.classList.remove('opacity-70');
-        document.getElementById('btn-reset-nip').classList.add('hidden');
-        document.getElementById('verified-unit-box').classList.add('hidden');
-        document.getElementById('step-password-box').classList.add('hidden');
-        document.getElementById('input-password-nama').value = '';
-        document.getElementById('btn-cek-nip').classList.remove('hidden');
-        document.getElementById('btn-login-nama').classList.add('hidden');
-        document.getElementById('auth-subtitle').innerText = 'Cukup ketik 8 digit angka NIP Anda (titik otomatis).';
+        const inputNip = byId('input-nip');
+        const wrapper = byId('nip-input-wrapper');
+        if (inputNip) inputNip.disabled = false;
+        if (wrapper) wrapper.classList.remove('opacity-70');
+        if (byId('btn-reset-nip')) byId('btn-reset-nip').classList.add('hidden');
+        if (byId('verified-unit-box')) byId('verified-unit-box').classList.add('hidden');
+        if (byId('step-password-box')) byId('step-password-box').classList.add('hidden');
+        if (byId('input-password-nama')) byId('input-password-nama').value = '';
+        if (byId('btn-cek-nip')) byId('btn-cek-nip').classList.remove('hidden');
+        if (byId('btn-login-nama')) byId('btn-login-nama').classList.add('hidden');
+        setText('auth-subtitle', 'Cukup ketik 8 digit angka NIP Anda (titik otomatis).');
     }
 
     async function cekNipPeserta() {
-        const inputEl = document.getElementById('input-nip');
+        const inputEl = byId('input-nip');
+        const btnCek = byId('btn-cek-nip');
+        if (!inputEl || !btnCek) return;
+
         const formattedDigits = formatNipDigits(inputEl.value);
         inputEl.value = formattedDigits;
 
@@ -795,7 +854,6 @@
 
         const fullNip = `MH.${formattedDigits}`;
 
-        const btnCek = document.getElementById('btn-cek-nip');
         btnCek.disabled = true;
         btnCek.innerHTML = '<span class="animate-spin inline-block">⏳</span> Memeriksa NIP...';
 
@@ -803,47 +861,55 @@
             let participant = null;
 
             try {
-                const res = await fetch(`${APPS_SCRIPT_URL}?action=checkNip&nip=${encodeURIComponent(fullNip)}`);
-                if (res.ok) {
-                    const json = await res.json();
-                    if (json && json.status === 'ok' && json.peserta) {
-                        participant = {
-                            ...json.peserta,
-                            nip: ensureFullNipWithPrefix(json.peserta.nip || fullNip)
-                        };
-                    } else if (json && json.status === 'not_found') {
-                        throw new Error(`NIP ${fullNip} tidak terdaftar atau status tidak aktif.`);
-                    }
+                const json = await fetchJsonSafe(`${APPS_SCRIPT_URL}?action=checkNip&nip=${encodeURIComponent(fullNip)}&_t=${Date.now()}`);
+                if (json.status === 'ok' && json.peserta && typeof json.peserta === 'object') {
+                    participant = {
+                        nip: ensureFullNipWithPrefix(json.peserta.nip || fullNip),
+                        nama: String(json.peserta.nama || '').trim(),
+                        unit: String(json.peserta.unit || '-').trim()
+                    };
+                } else if (json.status === 'not_found') {
+                    throw new Error(`NIP ${fullNip} tidak terdaftar atau status tidak aktif.`);
+                } else {
+                    throw new Error(json.message || 'Data peserta tidak ditemukan dari server.');
                 }
-            } catch (networkOrNotReadyErr) {
-                if (networkOrNotReadyErr.message && networkOrNotReadyErr.message.includes('tidak terdaftar')) {
-                    throw networkOrNotReadyErr;
+            } catch (fetchErr) {
+                const errMsg = (fetchErr && fetchErr.message) ? String(fetchErr.message) : 'Gagal terhubung ke server.';
+                if (errMsg.includes('tidak terdaftar') || errMsg.includes('Data peserta')) {
+                    throw new Error(errMsg);
                 }
-                participant = MOCK_PARTICIPANTS[fullNip] || {
-                    nip: fullNip,
-                    nama: '',
-                    unit: 'Unit Penempatan Maganghub (Pratinjau)',
-                    isFallbackFreeText: true
-                };
+                if (MOCK_PARTICIPANTS[fullNip]) {
+                    participant = { ...MOCK_PARTICIPANTS[fullNip] };
+                } else {
+                    throw new Error(`Gagal mengecek NIP ke database: ${errMsg}`);
+                }
+            }
+
+            if (!participant || !participant.nip) {
+                throw new Error('Data peserta tidak lengkap.');
             }
 
             candidateDraftAuth = participant;
 
             inputEl.value = formatNipDigits(participant.nip);
             inputEl.disabled = true;
-            document.getElementById('nip-input-wrapper').classList.add('opacity-70');
+            if (byId('nip-input-wrapper')) byId('nip-input-wrapper').classList.add('opacity-70');
 
-            document.getElementById('btn-reset-nip').classList.remove('hidden');
-            document.getElementById('verified-unit-text').innerText = participant.unit;
-            document.getElementById('verified-unit-box').classList.remove('hidden');
-            document.getElementById('step-password-box').classList.remove('hidden');
-            document.getElementById('btn-cek-nip').classList.add('hidden');
-            document.getElementById('btn-login-nama').classList.remove('hidden');
-            document.getElementById('auth-subtitle').innerText = `${participant.nip} ditemukan. Masukkan Nama Lengkap Anda.`;
+            if (byId('btn-reset-nip')) byId('btn-reset-nip').classList.remove('hidden');
+            setText('verified-unit-text', participant.unit || '-');
+            if (byId('verified-unit-box')) byId('verified-unit-box').classList.remove('hidden');
+            if (byId('step-password-box')) byId('step-password-box').classList.remove('hidden');
+            btnCek.classList.add('hidden');
+            if (byId('btn-login-nama')) byId('btn-login-nama').classList.remove('hidden');
+            setText('auth-subtitle', `${participant.nip} ditemukan. Masukkan Nama Lengkap Anda.`);
 
-            setTimeout(() => document.getElementById('input-password-nama').focus(), 100);
+            setTimeout(() => {
+                const passEl = byId('input-password-nama');
+                if (passEl) passEl.focus();
+            }, 100);
         } catch (err) {
-            showToast(err.message || 'NIP tidak ditemukan.', '❌');
+            const msg = (err && err.message) ? err.message : 'NIP tidak ditemukan.';
+            showToast(msg, '❌');
         } finally {
             btnCek.disabled = false;
             btnCek.innerHTML = 'Cek NIP';
@@ -856,47 +922,54 @@
     async function verifikasiPasswordNama() {
         if (!candidateDraftAuth) return;
 
-        const inputNama = document.getElementById('input-password-nama').value.trim();
+        const passEl = byId('input-password-nama');
+        const btnLogin = byId('btn-login-nama');
+        if (!passEl || !btnLogin) return;
+
+        const inputNama = passEl.value.trim();
         if (!inputNama) {
             showToast('Masukkan Nama Lengkap sebagai password!', '⚠️');
-            document.getElementById('input-password-nama').focus();
+            passEl.focus();
             return;
         }
 
-        const btnLogin = document.getElementById('btn-login-nama');
         btnLogin.disabled = true;
         btnLogin.innerHTML = '<span class="animate-spin inline-block">⏳</span> Memverifikasi...';
 
         try {
-            let finalNama = inputNama;
-            let finalUnit = candidateDraftAuth.unit;
+            const dbNama = String(candidateDraftAuth.nama || '').trim();
+            const finalUnit = String(candidateDraftAuth.unit || '-').trim();
             const finalNip = ensureFullNipWithPrefix(candidateDraftAuth.nip);
 
-            if (!candidateDraftAuth.isFallbackFreeText) {
-                const expected = candidateDraftAuth.nama.trim().toLowerCase().replace(/\s+/g, ' ');
-                const actual = inputNama.toLowerCase().replace(/\s+/g, ' ');
-                if (expected !== actual) {
-                    throw new Error('Nama Lengkap tidak sesuai dengan NIP terdaftar.');
-                }
-                finalNama = candidateDraftAuth.nama;
+            if (!dbNama) {
+                throw new Error('Nama peserta pada database kosong. Hubungi admin.');
             }
 
-            localStorage.setItem('nomor_magang', finalNip);
-            localStorage.setItem('nama_peserta', finalNama);
-            localStorage.setItem('unit_kerja', finalUnit);
+            const expected = dbNama.toLowerCase().replace(/\s+/g, ' ');
+            const actual = inputNama.toLowerCase().replace(/\s+/g, ' ');
+            if (expected !== actual) {
+                throw new Error('Nama Lengkap tidak sesuai dengan NIP terdaftar.');
+            }
 
-            terapkanProfilKeHeader(finalNama, finalNip, finalUnit);
-            showToast(`Selamat datang, ${finalNama}!`, '✅');
+            safeSetStorage('nomor_magang', finalNip);
+            safeSetStorage('nama_peserta', dbNama);
+            safeSetStorage('unit_kerja', finalUnit);
 
-            const modal = document.getElementById('identity-modal');
-            const content = document.getElementById('identity-content');
-            content.classList.add('scale-95');
-            setTimeout(() => modal.classList.add('opacity-0', 'pointer-events-none'), 300);
+            terapkanProfilKeHeader(dbNama, finalNip, finalUnit);
+            showToast(`Selamat datang, ${dbNama}!`, '✅');
+
+            const modal = byId('identity-modal');
+            const content = byId('identity-content');
+            if (content) content.classList.add('scale-95');
+            setTimeout(() => {
+                if (modal) modal.classList.add('opacity-0', 'pointer-events-none');
+            }, 300);
 
             await sinkronkanSesiServer(finalNip);
         } catch (err) {
-            showToast(err.message || 'Verifikasi gagal.', '❌');
-            document.getElementById('input-password-nama').focus();
+            const msg = (err && err.message) ? err.message : 'Verifikasi gagal.';
+            showToast(msg, '❌');
+            passEl.focus();
         } finally {
             btnLogin.disabled = false;
             btnLogin.innerHTML = 'Masuk & Sinkronkan';
@@ -908,46 +981,58 @@
     // ==========================================
     async function sinkronkanSesiServer(nip) {
         const fullNip = ensureFullNipWithPrefix(nip);
+        if (!fullNip) return;
+
         const todayKey = new Date().toDateString();
         let announcementsToRender = DEFAULT_ANNOUNCEMENTS;
         lastAnnouncementFetchMs = Date.now();
 
         try {
-            const res = await fetch(`${APPS_SCRIPT_URL}?action=initSession&nip=${encodeURIComponent(fullNip)}&_t=${Date.now()}`);
-            if (res.ok) {
-                const data = await res.json();
-                if (data && data.status === 'ok') {
-                    if (data.todayStatus) {
-                        localStorage.setItem('attendance_date_key', todayKey);
+            const data = await fetchJsonSafe(`${APPS_SCRIPT_URL}?action=initSession&nip=${encodeURIComponent(fullNip)}&_t=${Date.now()}`);
+            if (data.status === 'ok') {
+                if (data.todayStatus && typeof data.todayStatus === 'object') {
+                    safeSetStorage('attendance_date_key', todayKey);
+
+                    if (data.todayStatus.waktuMasukMs) {
+                        safeSetStorage('waktu_masuk', String(data.todayStatus.waktuMasukMs));
+                    } else {
+                        safeRemoveStorage('waktu_masuk');
+                    }
+
+                    if (data.todayStatus.waktuPulangMs) {
+                        safeSetStorage('waktu_pulang', String(data.todayStatus.waktuPulangMs));
+                    } else {
+                        safeRemoveStorage('waktu_pulang');
+                    }
+
+                    if (data.todayStatus.statusIzin) {
+                        safeSetStorage('status_izin', String(data.todayStatus.statusIzin));
+                    } else {
+                        safeRemoveStorage('status_izin');
+                    }
+
+                    if (data.todayStatus.izinPagiNote) {
+                        safeSetStorage('izin_pagi_note', String(data.todayStatus.izinPagiNote));
                         if (data.todayStatus.waktuMasukMs) {
-                            localStorage.setItem('waktu_masuk', String(data.todayStatus.waktuMasukMs));
+                            safeSetStorage('waktu_izin_pagi', String(data.todayStatus.waktuMasukMs));
                         }
-                        if (data.todayStatus.waktuPulangMs) {
-                            localStorage.setItem('waktu_pulang', String(data.todayStatus.waktuPulangMs));
-                        }
-                        if (data.todayStatus.statusIzin) {
-                            localStorage.setItem('status_izin', data.todayStatus.statusIzin);
-                        }
-                        if (data.todayStatus.izinPagiNote) {
-                            localStorage.setItem('izin_pagi_note', data.todayStatus.izinPagiNote);
-                            if (data.todayStatus.waktuMasukMs) {
-                                localStorage.setItem('waktu_izin_pagi', String(data.todayStatus.waktuMasukMs));
-                            }
-                        }
+                    } else {
+                        safeRemoveStorage('izin_pagi_note');
+                        safeRemoveStorage('waktu_izin_pagi');
                     }
+                }
 
-                    if (Array.isArray(data.announcements)) {
-                        announcementsToRender = data.announcements;
-                    }
+                if (Array.isArray(data.announcements)) {
+                    announcementsToRender = data.announcements;
+                }
 
-                    if (data.appraisal && typeof data.appraisal.streakDays === 'number') {
-                        localStorage.setItem('streak_disiplin', String(data.appraisal.streakDays));
-                        updateAppraisalUI(evaluateStreakMilestone(data.appraisal.streakDays, data.appraisal));
-                    }
+                if (data.appraisal && typeof data.appraisal.streakDays === 'number') {
+                    safeSetStorage('streak_disiplin', String(data.appraisal.streakDays));
+                    updateAppraisalUI(evaluateStreakMilestone(data.appraisal.streakDays, data.appraisal));
                 }
             }
         } catch (e) {
-            // Fallback mode pratinjau
+            // Fallback memakai data localStorage yang ada
         }
 
         renderAnnouncements(announcementsToRender, false);
@@ -959,7 +1044,7 @@
     // ==========================================
     function getSeenAnnouncementIds() {
         try {
-            const raw = localStorage.getItem('seen_announcement_ids');
+            const raw = safeGetStorage('seen_announcement_ids');
             return raw ? JSON.parse(raw) : [];
         } catch (e) {
             return [];
@@ -970,14 +1055,15 @@
         try {
             const existing = new Set(getSeenAnnouncementIds());
             ids.forEach(id => { if (id) existing.add(id); });
-            localStorage.setItem('seen_announcement_ids', JSON.stringify(Array.from(existing).slice(-50)));
+            safeSetStorage('seen_announcement_ids', JSON.stringify(Array.from(existing).slice(-50)));
         } catch (e) {}
     }
 
     function renderAnnouncements(list, notifyIfNew = false) {
-        const section = document.getElementById('announcement-section');
-        const slider = document.getElementById('announcement-slider');
-        const dots = document.getElementById('announcement-dots');
+        const section = byId('announcement-section');
+        const slider = byId('announcement-slider');
+        const dots = byId('announcement-dots');
+        if (!section || !slider || !dots) return;
 
         const incomingList = Array.isArray(list) ? list : [];
 
@@ -1059,9 +1145,9 @@
     }
 
     function updateAnnouncementDots() {
-        const slider = document.getElementById('announcement-slider');
-        const dots = document.getElementById('announcement-dots');
-        if (!slider || !dots || activeAnnouncements.length <= 1) return;
+        const slider = byId('announcement-slider');
+        const dots = byId('announcement-dots');
+        if (!slider || !dots || activeAnnouncements.length <= 1 || !slider.clientWidth) return;
 
         const activeIndex = Math.round(slider.scrollLeft / slider.clientWidth);
         dots.innerHTML = activeAnnouncements.map((_, idx) =>
@@ -1155,18 +1241,19 @@
     }
 
     function updateAppraisalUI(state) {
-        const iconEl = document.getElementById('appraisal-icon');
-        if (!iconEl) return;
+        const iconEl = byId('appraisal-icon');
+        if (!iconEl || !state) return;
 
         iconEl.innerText = state.icon;
-        document.getElementById('appraisal-title').innerText = `Kedisiplinan Minggu Ini: ${state.days} Hari`;
-        document.getElementById('appraisal-target-label').innerText = state.targetLabel;
-        document.getElementById('appraisal-step-pill').innerText = `${state.days} / ${state.targetDays} Hari`;
-        document.getElementById('appraisal-progress-bar').style.width = `${state.progressPercent}%`;
-        document.getElementById('appraisal-message').innerText = state.message;
+        setText('appraisal-title', `Kedisiplinan Minggu Ini: ${state.days} Hari`);
+        setText('appraisal-target-label', state.targetLabel);
+        setText('appraisal-step-pill', `${state.days} / ${state.targetDays} Hari`);
+        const bar = byId('appraisal-progress-bar');
+        if (bar) bar.style.width = `${state.progressPercent}%`;
+        setText('appraisal-message', state.message);
 
-        const badgesRow = document.getElementById('appraisal-badges-row');
-        if (badgesRow) {
+        const badgesRow = byId('appraisal-badges-row');
+        if (badgesRow && Array.isArray(state.badges)) {
             badgesRow.innerHTML = state.badges.map(b => `
                 <div class="rounded-xl py-1 px-1 transition-all ${b.unlocked ? 'bg-white/90 shadow-sm opacity-100' : 'bg-white/35 opacity-45 grayscale'}">
                     <div class="text-xs leading-none">${b.icon}</div>
@@ -1193,40 +1280,40 @@
     // SELF-SERVICE DASHBOARD (RIWAYAT & REKAP SAYA)
     // ==========================================
     function openRekapModal() {
-        const nip = ensureFullNipWithPrefix(localStorage.getItem('nomor_magang'));
-        const nama = localStorage.getItem('nama_peserta');
-        const unit = localStorage.getItem('unit_kerja');
+        const nip = ensureFullNipWithPrefix(safeGetStorage('nomor_magang'));
+        const nama = safeGetStorage('nama_peserta');
+        const unit = safeGetStorage('unit_kerja');
 
         if (!nip || !nama) {
             tampilkanModalRegistrasi();
             return;
         }
 
-        document.getElementById('rekap-user-meta').innerText = `${nama} • ${nip} (${unit})`;
+        setText('rekap-user-meta', `${nama} • ${nip} (${unit})`);
         populateMonthOptions();
 
-        const modal = document.getElementById('rekap-modal');
-        const content = document.getElementById('rekap-modal-content');
-        modal.classList.remove('opacity-0', 'pointer-events-none');
+        const modal = byId('rekap-modal');
+        const content = byId('rekap-modal-content');
+        if (modal) modal.classList.remove('opacity-0', 'pointer-events-none');
         setTimeout(() => {
-            content.classList.remove('translate-y-6', 'sm:scale-95');
+            if (content) content.classList.remove('translate-y-6', 'sm:scale-95');
         }, 10);
 
         loadRekapData();
     }
 
     function closeRekapModal() {
-        const modal = document.getElementById('rekap-modal');
-        const content = document.getElementById('rekap-modal-content');
-        content.classList.add('translate-y-6', 'sm:scale-95');
+        const modal = byId('rekap-modal');
+        const content = byId('rekap-modal-content');
+        if (content) content.classList.add('translate-y-6', 'sm:scale-95');
         setTimeout(() => {
-            modal.classList.add('opacity-0', 'pointer-events-none');
+            if (modal) modal.classList.add('opacity-0', 'pointer-events-none');
         }, 200);
     }
 
     function populateMonthOptions() {
-        const select = document.getElementById('rekap-month-select');
-        if (select.options.length > 0) return;
+        const select = byId('rekap-month-select');
+        if (!select || select.options.length > 0) return;
 
         const now = new Date();
         for (let i = 0; i < 4; i++) {
@@ -1241,10 +1328,12 @@
     }
 
     async function loadRekapData() {
-        const nip = ensureFullNipWithPrefix(localStorage.getItem('nomor_magang'));
-        const periode = document.getElementById('rekap-month-select').value;
-        const timelineList = document.getElementById('rekap-timeline-list');
-        const syncBadge = document.getElementById('rekap-sync-badge');
+        const nip = ensureFullNipWithPrefix(safeGetStorage('nomor_magang'));
+        const monthEl = byId('rekap-month-select');
+        const periode = monthEl ? monthEl.value : '';
+        const timelineList = byId('rekap-timeline-list');
+        const syncBadge = byId('rekap-sync-badge');
+        if (!timelineList || !syncBadge) return;
 
         syncBadge.innerText = 'Memuat...';
         timelineList.innerHTML = `<div class="text-center py-8 text-xs text-gray-500 font-semibold">Mengambil data kehadiran...</div>`;
@@ -1252,12 +1341,9 @@
         let rekapPayload = null;
 
         try {
-            const res = await fetch(`${APPS_SCRIPT_URL}?action=getRekap&nip=${encodeURIComponent(nip)}&periode=${encodeURIComponent(periode)}&_t=${Date.now()}`);
-            if (res.ok) {
-                const json = await res.json();
-                if (json && json.status === 'ok' && json.rekap) {
-                    rekapPayload = json.rekap;
-                }
+            const json = await fetchJsonSafe(`${APPS_SCRIPT_URL}?action=getRekap&nip=${encodeURIComponent(nip)}&periode=${encodeURIComponent(periode)}&_t=${Date.now()}`);
+            if (json.status === 'ok' && json.rekap) {
+                rekapPayload = json.rekap;
             }
         } catch (err) {
             // Fallback membaca log lokal perangkat jika panggilan server gagal
@@ -1270,16 +1356,16 @@
             syncBadge.innerText = 'Tersinkron Server';
         }
 
-        document.getElementById('stat-hadir').innerText = rekapPayload.summary.hadir;
-        document.getElementById('stat-persen').innerText = `${rekapPayload.summary.persentase}%`;
-        document.getElementById('stat-tepat').innerText = rekapPayload.summary.tepatWaktu;
-        document.getElementById('stat-telat').innerText = rekapPayload.summary.terlambat;
-        document.getElementById('stat-izin').innerText = rekapPayload.summary.izin;
+        setText('stat-hadir', String(rekapPayload.summary.hadir));
+        setText('stat-persen', `${rekapPayload.summary.persentase}%`);
+        setText('stat-tepat', String(rekapPayload.summary.tepatWaktu));
+        setText('stat-telat', String(rekapPayload.summary.terlambat));
+        setText('stat-izin', String(rekapPayload.summary.izin));
 
         if (typeof rekapPayload.streakDays === 'number') {
-            localStorage.setItem('streak_disiplin', String(rekapPayload.streakDays));
+            safeSetStorage('streak_disiplin', String(rekapPayload.streakDays));
         }
-        const currentStreak = parseInt(localStorage.getItem('streak_disiplin') || '0', 10);
+        const currentStreak = parseInt(safeGetStorage('streak_disiplin') || '0', 10);
         updateAppraisalUI(evaluateStreakMilestone(currentStreak, {
             perfectMonth: rekapPayload.summary.persentase === 100 && rekapPayload.summary.terlambat === 0 && rekapPayload.summary.hadir > 0
         }));
@@ -1328,15 +1414,15 @@
         let terlambatCount = 0;
 
         if (periode === currentPeriode) {
-            const waktuMasuk = localStorage.getItem('waktu_masuk');
-            const waktuPulang = localStorage.getItem('waktu_pulang');
-            const statusIzin = localStorage.getItem('status_izin');
-            const izinPagiNote = localStorage.getItem('izin_pagi_note');
-            const waktuIzinPagi = localStorage.getItem('waktu_izin_pagi');
+            const waktuMasuk = safeGetStorage('waktu_masuk');
+            const waktuPulang = safeGetStorage('waktu_pulang');
+            const statusIzin = safeGetStorage('status_izin');
+            const izinPagiNote = safeGetStorage('izin_pagi_note');
+            const waktuIzinPagi = safeGetStorage('waktu_izin_pagi');
 
             if (waktuMasuk || waktuPulang || statusIzin || izinPagiNote || waktuIzinPagi) {
                 const tglStr = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-                const effectiveMasukRaw = waktuMasuk || waktuIzinPagi;
+                const effectiveMasukRaw = waktuIzinPagi || waktuMasuk;
                 const masukMs = effectiveMasukRaw ? parseInt(effectiveMasukRaw, 10) : NaN;
                 const masukDate = Number.isFinite(masukMs) ? new Date(masukMs) : null;
                 const jamM = formatClockHhMm(masukMs);
@@ -1378,7 +1464,7 @@
 
         const hadirCount = logs.filter(l => l.statusType === 'HADIR' || l.statusType === 'TERLAMBAT' || l.statusType === 'IZIN_PARSIAL').length;
         const izinCount = logs.filter(l => l.statusType === 'IZIN' || l.statusType === 'IZIN_PARSIAL').length;
-        const savedStreak = parseInt(localStorage.getItem('streak_disiplin') || '0', 10);
+        const savedStreak = parseInt(safeGetStorage('streak_disiplin') || '0', 10);
 
         return {
             streakDays: savedStreak,
@@ -1394,9 +1480,10 @@
     }
 
     function showToast(msg, icon = '✅') {
-        const toast = document.getElementById('toast');
-        document.getElementById('toast-icon').innerText = icon;
-        document.getElementById('toast-msg').innerText = msg;
+        const toast = byId('toast');
+        if (!toast) return;
+        setText('toast-icon', icon);
+        setText('toast-msg', String(msg || ''));
         toast.classList.remove('-translate-y-28', 'opacity-0');
         toast.classList.add('translate-y-0', 'opacity-100');
         setTimeout(() => {
@@ -1481,19 +1568,21 @@
 
         if (currentSkyTheme !== themeKey) {
             currentSkyTheme = themeKey;
-            const box = document.getElementById('time-illustration-box');
-            box.style.background = bgGradient;
-            document.getElementById('sky-elements').innerHTML = skyHtml;
-            document.getElementById('time-greeting-badge').innerText = badgeText;
-            document.getElementById('time-illustration-title').innerText = titleText;
-            document.getElementById('time-illustration-sub').innerText = subText;
+            const box = byId('time-illustration-box');
+            if (box) box.style.background = bgGradient;
+            if (byId('sky-elements')) byId('sky-elements').innerHTML = skyHtml;
+            setText('time-greeting-badge', badgeText);
+            setText('time-illustration-title', titleText);
+            setText('time-illustration-sub', subText);
         }
     }
 
     function updateClockAndUI() {
         const now = new Date();
-        document.getElementById('current-time').textContent = now.toLocaleTimeString('id-ID', { hour12: false });
-        document.getElementById('current-date').textContent = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+        const timeEl = byId('current-time');
+        const dateEl = byId('current-date');
+        if (timeEl) timeEl.textContent = formatClockHhMmSs(now);
+        if (dateEl) dateEl.textContent = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
         updateTimeIllustration(now);
 
@@ -1502,28 +1591,28 @@
         const isPagiWindow = totalMinutes >= 360 && totalMinutes <= 719; // 06:00 - 11:59
 
         const todayKey = now.toDateString();
-        const savedDateKey = localStorage.getItem('attendance_date_key');
+        const savedDateKey = safeGetStorage('attendance_date_key');
 
         if (savedDateKey !== todayKey) {
-            localStorage.removeItem('waktu_masuk');
-            localStorage.removeItem('waktu_pulang');
-            localStorage.removeItem('status_izin');
-            localStorage.removeItem('izin_pagi_note');
-            localStorage.removeItem('waktu_izin_pagi');
-            localStorage.setItem('attendance_date_key', todayKey);
+            safeRemoveStorage('waktu_masuk');
+            safeRemoveStorage('waktu_pulang');
+            safeRemoveStorage('status_izin');
+            safeRemoveStorage('izin_pagi_note');
+            safeRemoveStorage('waktu_izin_pagi');
+            safeSetStorage('attendance_date_key', todayKey);
         }
 
-        let waktuMasuk = localStorage.getItem('waktu_masuk');
-        let waktuPulang = localStorage.getItem('waktu_pulang');
-        let statusIzin = localStorage.getItem('status_izin');
-        let izinPagiNote = localStorage.getItem('izin_pagi_note');
+        const waktuMasuk = safeGetStorage('waktu_masuk');
+        const waktuPulang = safeGetStorage('waktu_pulang');
+        const statusIzin = safeGetStorage('status_izin');
+        const izinPagiNote = safeGetStorage('izin_pagi_note');
 
         renderUI(now, isLockedWindow, isPagiWindow, waktuMasuk, waktuPulang, statusIzin, izinPagiNote);
     }
 
     function setIzinButtonVisibility(show) {
-        const btn = document.getElementById('btn-action');
-        const btnIzin = document.getElementById('btn-izin');
+        const btn = byId('btn-action');
+        const btnIzin = byId('btn-izin');
         if (!btnIzin || !btn) return;
 
         if (show) {
@@ -1538,10 +1627,10 @@
     }
 
     function renderUI(now, isLockedWindow, isPagiWindow, waktuMasuk, waktuPulang, statusIzin, izinPagiNote) {
-        const statusBadge = document.getElementById('status-badge');
-        const timerBlock = document.getElementById('timer-block');
-        const timerText = document.getElementById('timer-text');
-        const btn = document.getElementById('btn-action');
+        const statusBadge = byId('status-badge');
+        const timerBlock = byId('timer-block');
+        const btn = byId('btn-action');
+        if (!statusBadge || !timerBlock || !btn) return;
 
         if (attendanceProcessing) {
             setupProcessingButton(btn);
@@ -1572,7 +1661,7 @@
             const h = pad2(Math.floor(diff / (1000 * 60 * 60)));
             const m = pad2(Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)));
             const s = pad2(Math.floor((diff % (1000 * 60)) / 1000));
-            timerText.innerText = `${h}:${m}:${s}`;
+            setText('timer-text', `${h}:${m}:${s}`);
         } else {
             timerBlock.classList.add('hidden');
         }
@@ -1594,14 +1683,16 @@
             } else if (izinPagiNote && !waktuMasuk) {
                 setupButton(btn, "🌅 Rekam Absen Datang (Izin Terlambat)", "bg-gradient-to-r from-amber-500 to-orange-400 text-white shadow-lg shadow-amber-500/30", false, "PAGI");
             } else {
-                setupButton(btn, "🔒 Sudah Absen Datang", "bg-white/60 text-gray-500", true, null);
+                const jamLabel = formatClockHhMm(waktuMasuk);
+                const teksMasuk = izinPagiNote ? `🌅 Izin Datang (${jamLabel})` : `🔒 Sudah Absen Datang (${jamLabel})`;
+                setupButton(btn, teksMasuk, "bg-white/60 text-gray-600", true, null);
             }
         } else {
             if (waktuPulang) {
                 setupButton(btn, "🎉 Good Job! Yuk Kita Pulang.. ", "bg-emerald-500 text-white shadow-lg shadow-emerald-500/30", true, null);
             } else if (waktuMasuk) {
                 const diff = now.getTime() - parseInt(waktuMasuk, 10);
-                if (diff >= MIN_WORK_MS) {
+                if (diff >= MIN_WORK_MS || izinPagiNote) {
                     setupButton(btn, "🌙 Rekam Absen Pulang", "bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-lg shadow-purple-500/30", false, "PULANG");
                 } else {
                     const sisaMenit = Math.ceil((MIN_WORK_MS - diff) / 60000);
@@ -1615,6 +1706,7 @@
     }
 
     function setupProcessingButton(btn) {
+        if (!btn) return;
         const spanClass = btn.classList.contains('col-span-4') ? 'col-span-4' : 'col-span-3';
         btn.className = `${spanClass} w-full font-extrabold py-3.5 px-3 rounded-xl flex justify-center items-center gap-1.5 text-sm backdrop-blur-md bg-gray-500 text-white shadow-md opacity-80 cursor-not-allowed truncate`;
         btn.innerHTML = '<span class="animate-spin inline-block">⏳</span> Mengirim data...';
@@ -1623,6 +1715,7 @@
     }
 
     function setupButton(btn, text, classes, disabled, actionType) {
+        if (!btn) return;
         if (attendanceProcessing) {
             setupProcessingButton(btn);
             return;
@@ -1642,16 +1735,20 @@
             btn.classList.add('hover:scale-[1.01]', 'active:scale-95');
             btn.onclick = () => {
                 if (attendanceProcessing) return;
-                if(!localStorage.getItem('nama_peserta') || !localStorage.getItem('nomor_magang')) { tampilkanModalRegistrasi(); return; }
-                if(actionType === 'PULANG') openModal();
+                if (!safeGetStorage('nama_peserta') || !safeGetStorage('nomor_magang')) {
+                    tampilkanModalRegistrasi();
+                    return;
+                }
+                if (actionType === 'PULANG') openModal();
                 else beginCameraFlow({ jenis: 'PAGI', catatan: null, fileBukti: null, returnToSummary: false });
             };
         }
     }
 
     function updateFileName(inputId, displayId) {
-        const input = document.getElementById(inputId);
-        const display = document.getElementById(displayId);
+        const input = byId(inputId);
+        const display = byId(displayId);
+        if (!input || !display) return;
         if (input.files && input.files.length > 0) {
             display.innerText = `📄 ${input.files[0].name}`;
             display.classList.remove('text-gray-500');
@@ -1669,41 +1766,46 @@
     function openModal() {
         if (!userLocation) { showToast("Mencari titik lokasi GPS...", "📡"); return; }
         
-        document.getElementById('activity-text').value = '';
-        document.getElementById('evidence-upload').value = '';
+        if (byId('activity-text')) byId('activity-text').value = '';
+        if (byId('evidence-upload')) byId('evidence-upload').value = '';
         updateFileName('evidence-upload', 'file-name-display');
         
-        const modal = document.getElementById('summary-modal');
-        const content = document.getElementById('modal-content');
-        modal.classList.remove('opacity-0', 'pointer-events-none');
-        setTimeout(() => content.classList.remove('scale-95'), 10);
+        const modal = byId('summary-modal');
+        const content = byId('modal-content');
+        if (modal) modal.classList.remove('opacity-0', 'pointer-events-none');
+        setTimeout(() => {
+            if (content) content.classList.remove('scale-95');
+        }, 10);
     }
 
     function closeModal() {
-        const modal = document.getElementById('summary-modal');
-        const content = document.getElementById('modal-content');
-        content.classList.add('scale-95');
-        setTimeout(() => modal.classList.add('opacity-0', 'pointer-events-none'), 150);
+        const modal = byId('summary-modal');
+        const content = byId('modal-content');
+        if (content) content.classList.add('scale-95');
+        setTimeout(() => {
+            if (modal) modal.classList.add('opacity-0', 'pointer-events-none');
+        }, 150);
     }
 
     function submitPulang() {
         if (attendanceProcessing) return;
 
-        const activity = document.getElementById('activity-text').value;
-        const fileInput = document.getElementById('evidence-upload');
+        const activityEl = byId('activity-text');
+        const fileInput = byId('evidence-upload');
+        const activity = activityEl ? activityEl.value : '';
         
         if (!activity.trim()) {
             showToast("Mohon isi ringkasan aktivitas!", "⚠️");
-            document.getElementById('activity-text').focus();
+            if (activityEl) activityEl.focus();
             return;
         }
         
-        const evidenceFile = fileInput.files.length > 0 ? fileInput.files[0] : null;
+        const evidenceFile = (fileInput && fileInput.files && fileInput.files.length > 0) ? fileInput.files[0] : null;
         beginCameraFlow({ jenis: 'PULANG', catatan: activity, fileBukti: evidenceFile, returnToSummary: true });
     }
 
     function setPulangModalProcessing(isProcessing) {
-        const submitBtn = document.getElementById('btn-submit-pulang');
+        const submitBtn = byId('btn-submit-pulang');
         const cancelBtn = document.querySelector('#summary-modal button[onclick="closeModal()"]');
 
         if (submitBtn) {
@@ -1723,54 +1825,60 @@
     // KONTROL MODAL PENGAJUAN IZIN MAGANG
     // ==========================================
     function updateIzinHint() {
-        const jenis = document.getElementById('izin-jenis').value;
-        const hint = document.getElementById('izin-jenis-hint');
+        const selectEl = byId('izin-jenis');
+        if (!selectEl) return;
+        const jenis = selectEl.value;
         if (jenis === 'IZIN') {
-            hint.innerText = 'Untuk ketidakhadiran penuh sepanjang hari kerja.';
+            setText('izin-jenis-hint', 'Untuk ketidakhadiran penuh sepanjang hari kerja.');
         } else if (jenis === 'IZIN_PAGI') {
-            hint.innerText = 'Untuk datang terlambat di pagi hari. Jam kedatangan saat ini akan tercatat dan Anda tetap bisa absen pulang saat selesai.';
+            setText('izin-jenis-hint', 'Untuk datang terlambat di pagi hari. Jam kedatangan saat ini akan tercatat dan Anda tetap bisa absen pulang saat selesai.');
         } else if (jenis === 'IZIN_PULANG_CEPAT') {
-            hint.innerText = 'Untuk pulang sebelum jam kerja selesai. Sesi hari ini otomatis ditutup.';
+            setText('izin-jenis-hint', 'Untuk pulang sebelum jam kerja selesai. Sesi hari ini otomatis ditutup.');
         }
     }
 
     function openIzinModal() {
         if (attendanceProcessing) return;
-        if (!localStorage.getItem('nama_peserta') || !localStorage.getItem('nomor_magang')) { tampilkanModalRegistrasi(); return; }
+        if (!safeGetStorage('nama_peserta') || !safeGetStorage('nomor_magang')) {
+            tampilkanModalRegistrasi();
+            return;
+        }
         if (!userLocation) { showToast("Mencari titik lokasi GPS...", "📡"); return; }
 
-        const waktuMasuk = localStorage.getItem('waktu_masuk');
-        const selectJenis = document.getElementById('izin-jenis');
+        const waktuMasuk = safeGetStorage('waktu_masuk');
+        const selectJenis = byId('izin-jenis');
 
-        if (waktuMasuk) {
-            selectJenis.value = 'IZIN_PULANG_CEPAT';
-        } else {
-            selectJenis.value = 'IZIN';
+        if (selectJenis) {
+            selectJenis.value = waktuMasuk ? 'IZIN_PULANG_CEPAT' : 'IZIN_PAGI';
         }
         updateIzinHint();
 
-        document.getElementById('izin-kategori').selectedIndex = 0;
-        document.getElementById('izin-reason').value = '';
-        document.getElementById('izin-upload').value = '';
+        if (byId('izin-kategori')) byId('izin-kategori').selectedIndex = 0;
+        if (byId('izin-reason')) byId('izin-reason').value = '';
+        if (byId('izin-upload')) byId('izin-upload').value = '';
         updateFileName('izin-upload', 'izin-file-display');
 
-        const modal = document.getElementById('izin-modal');
-        const content = document.getElementById('izin-modal-content');
-        modal.classList.remove('opacity-0', 'pointer-events-none');
-        setTimeout(() => content.classList.remove('scale-95'), 10);
+        const modal = byId('izin-modal');
+        const content = byId('izin-modal-content');
+        if (modal) modal.classList.remove('opacity-0', 'pointer-events-none');
+        setTimeout(() => {
+            if (content) content.classList.remove('scale-95');
+        }, 10);
     }
 
     function closeIzinModal() {
         if (attendanceProcessing) return;
-        const modal = document.getElementById('izin-modal');
-        const content = document.getElementById('izin-modal-content');
-        content.classList.add('scale-95');
-        setTimeout(() => modal.classList.add('opacity-0', 'pointer-events-none'), 150);
+        const modal = byId('izin-modal');
+        const content = byId('izin-modal-content');
+        if (content) content.classList.add('scale-95');
+        setTimeout(() => {
+            if (modal) modal.classList.add('opacity-0', 'pointer-events-none');
+        }, 150);
     }
 
     function setIzinModalProcessing(isProcessing) {
-        const submitBtn = document.getElementById('btn-submit-izin');
-        const cancelBtn = document.getElementById('btn-cancel-izin');
+        const submitBtn = byId('btn-submit-izin');
+        const cancelBtn = byId('btn-cancel-izin');
 
         if (submitBtn) {
             submitBtn.disabled = isProcessing;
@@ -1789,18 +1897,22 @@
         if (attendanceProcessing) return;
         if (!userLocation) { showToast("Lokasi GPS belum ditemukan!", "📡"); return; }
 
-        const jenisIzin = document.getElementById('izin-jenis').value;
-        const kategori = document.getElementById('izin-kategori').value;
-        const reason = document.getElementById('izin-reason').value;
-        const fileInput = document.getElementById('izin-upload');
+        const jenisEl = byId('izin-jenis');
+        const kategoriEl = byId('izin-kategori');
+        const reasonEl = byId('izin-reason');
+        const fileInput = byId('izin-upload');
+
+        const jenisIzin = jenisEl ? jenisEl.value : 'IZIN';
+        const kategori = kategoriEl ? kategoriEl.value : 'Lainnya';
+        const reason = reasonEl ? reasonEl.value : '';
 
         if (!reason.trim()) {
             showToast("Mohon isi keterangan / alasan izin!", "⚠️");
-            document.getElementById('izin-reason').focus();
+            if (reasonEl) reasonEl.focus();
             return;
         }
 
-        if (!fileInput.files || fileInput.files.length === 0) {
+        if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
             showToast("Wajib melampirkan surat / dokumen pendukung!", "📎");
             return;
         }
@@ -1819,13 +1931,13 @@
     // KONTROL MODAL KAMERA ON-DEMAND
     // ==========================================
     function showCameraModal() {
-        const modal = document.getElementById('camera-modal');
-        modal.classList.remove('opacity-0', 'pointer-events-none');
+        const modal = byId('camera-modal');
+        if (modal) modal.classList.remove('opacity-0', 'pointer-events-none');
     }
 
     function hideCameraModal() {
-        const modal = document.getElementById('camera-modal');
-        modal.classList.add('opacity-0', 'pointer-events-none');
+        const modal = byId('camera-modal');
+        if (modal) modal.classList.add('opacity-0', 'pointer-events-none');
     }
 
     function stopCamera() {
@@ -1833,13 +1945,15 @@
             activeCameraStream.getTracks().forEach(track => track.stop());
             activeCameraStream = null;
         }
-        const video = document.getElementById('camera-stream');
+        const video = byId('camera-stream');
         if (video) video.srcObject = null;
     }
 
     async function startCamera() {
-        const video = document.getElementById('camera-stream');
-        const status = document.getElementById('camera-status');
+        const video = byId('camera-stream');
+        const status = byId('camera-status');
+        if (!video || !status) return false;
+
         try {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 throw new Error('Browser tidak mendukung akses kamera.');
@@ -1848,7 +1962,7 @@
             activeCameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
             video.srcObject = activeCameraStream;
             video.classList.remove('hidden');
-            document.getElementById('captured-preview').classList.add('hidden');
+            if (byId('captured-preview')) byId('captured-preview').classList.add('hidden');
             await video.play();
             status.innerText = 'Posisikan wajah Anda, lalu tekan Ambil Foto.';
             return true;
@@ -1869,20 +1983,20 @@
         }
         pendingAttendance = data;
         capturedAttendancePhoto = null;
-        document.getElementById('camera-modal-title').innerText = data.jenis === 'PULANG' ? 'Foto Absen Pulang' : 'Foto Absen Datang';
-        document.getElementById('camera-modal-help').innerText = 'Periksa posisi dan kejelasan wajah. Anda bisa mengulang foto sebelum mengirim.';
-        document.getElementById('btn-camera-capture').classList.remove('hidden');
-        document.getElementById('btn-camera-retake').classList.add('hidden');
-        document.getElementById('btn-camera-use').classList.add('hidden');
-        document.getElementById('btn-camera-cancel').disabled = false;
+        setText('camera-modal-title', data.jenis === 'PULANG' ? 'Foto Absen Pulang' : 'Foto Absen Datang');
+        setText('camera-modal-help', 'Periksa posisi dan kejelasan wajah. Anda bisa mengulang foto sebelum mengirim.');
+        if (byId('btn-camera-capture')) byId('btn-camera-capture').classList.remove('hidden');
+        if (byId('btn-camera-retake')) byId('btn-camera-retake').classList.add('hidden');
+        if (byId('btn-camera-use')) byId('btn-camera-use').classList.add('hidden');
+        if (byId('btn-camera-cancel')) byId('btn-camera-cancel').disabled = false;
         showCameraModal();
         await startCamera();
     }
 
     function takeAttendancePhoto() {
-        const video = document.getElementById('camera-stream');
-        const canvas = document.getElementById('canvas');
-        if (!video.videoWidth || !video.videoHeight) {
+        const video = byId('camera-stream');
+        const canvas = byId('canvas');
+        if (!video || !canvas || !video.videoWidth || !video.videoHeight) {
             showToast('Kamera belum siap. Tunggu sebentar lalu coba lagi.', '⚠️');
             return;
         }
@@ -1894,23 +2008,25 @@
         context.scale(-1, 1);
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         capturedAttendancePhoto = canvas.toDataURL('image/jpeg', 0.85);
-        const preview = document.getElementById('captured-preview');
-        preview.src = capturedAttendancePhoto;
-        preview.classList.remove('hidden');
+        const preview = byId('captured-preview');
+        if (preview) {
+            preview.src = capturedAttendancePhoto;
+            preview.classList.remove('hidden');
+        }
         video.classList.add('hidden');
         stopCamera();
-        document.getElementById('camera-status').innerText = 'Periksa foto Anda. Pilih Foto Ulang jika belum jelas, atau Gunakan Foto untuk melanjutkan.';
-        document.getElementById('btn-camera-capture').classList.add('hidden');
-        document.getElementById('btn-camera-retake').classList.remove('hidden');
-        document.getElementById('btn-camera-use').classList.remove('hidden');
+        setText('camera-status', 'Periksa foto Anda. Pilih Foto Ulang jika belum jelas, atau Gunakan Foto untuk melanjutkan.');
+        if (byId('btn-camera-capture')) byId('btn-camera-capture').classList.add('hidden');
+        if (byId('btn-camera-retake')) byId('btn-camera-retake').classList.remove('hidden');
+        if (byId('btn-camera-use')) byId('btn-camera-use').classList.remove('hidden');
     }
 
     async function retakeAttendancePhoto() {
         capturedAttendancePhoto = null;
-        document.getElementById('captured-preview').classList.add('hidden');
-        document.getElementById('btn-camera-retake').classList.add('hidden');
-        document.getElementById('btn-camera-use').classList.add('hidden');
-        document.getElementById('btn-camera-capture').classList.remove('hidden');
+        if (byId('captured-preview')) byId('captured-preview').classList.add('hidden');
+        if (byId('btn-camera-retake')) byId('btn-camera-retake').classList.add('hidden');
+        if (byId('btn-camera-use')) byId('btn-camera-use').classList.add('hidden');
+        if (byId('btn-camera-capture')) byId('btn-camera-capture').classList.remove('hidden');
         await startCamera();
     }
 
@@ -1924,8 +2040,8 @@
         pendingAttendance = null;
         hideCameraModal();
         stopCamera();
-        document.getElementById('camera-stream').classList.remove('hidden');
-        document.getElementById('captured-preview').classList.add('hidden');
+        if (byId('camera-stream')) byId('camera-stream').classList.remove('hidden');
+        if (byId('captured-preview')) byId('captured-preview').classList.add('hidden');
         if (data.returnToSummary) {
             closeModal();
         }
@@ -1939,24 +2055,36 @@
         capturedAttendancePhoto = null;
         stopCamera();
         hideCameraModal();
-        document.getElementById('camera-stream').classList.remove('hidden');
-        document.getElementById('captured-preview').classList.add('hidden');
+        if (byId('camera-stream')) byId('camera-stream').classList.remove('hidden');
+        if (byId('captured-preview')) byId('captured-preview').classList.add('hidden');
         if (data && data.returnToSummary) {
-            const modal = document.getElementById('summary-modal');
-            modal.classList.remove('opacity-0', 'pointer-events-none');
-            setTimeout(() => document.getElementById('modal-content').classList.remove('scale-95'), 10);
+            const modal = byId('summary-modal');
+            if (modal) modal.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                if (byId('modal-content')) byId('modal-content').classList.remove('scale-95');
+            }, 10);
         }
     }
 
     function getLocation() {
-        const ind = document.getElementById('location-indicator');
+        const ind = byId('location-indicator');
         if (navigator.geolocation) {
             navigator.geolocation.watchPosition(
                 (pos) => {
                     userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-                    ind.classList.add('radar');
+                    if (ind) {
+                        ind.classList.add('radar');
+                        ind.classList.remove('text-red-500');
+                        ind.classList.add('text-emerald-600');
+                    }
                 },
-                () => { ind.classList.remove('radar'); ind.classList.replace('text-emerald-600', 'text-red-500'); }
+                () => {
+                    if (ind) {
+                        ind.classList.remove('radar');
+                        ind.classList.replace('text-emerald-600', 'text-red-500');
+                    }
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
             );
         }
     }
@@ -1973,7 +2101,7 @@
         }
 
         attendanceProcessing = true;
-        const btn = document.getElementById('btn-action');
+        const btn = byId('btn-action');
         setupProcessingButton(btn);
         setIzinButtonVisibility(false);
 
@@ -1986,15 +2114,17 @@
 
             const nowObj = new Date();
             const nowMs = nowObj.getTime();
+            const jamLengkapStr = formatClockHhMmSs(nowObj);
             const jamMenitStr = `${pad2(nowObj.getHours())}:${pad2(nowObj.getMinutes())}`;
+            const fullNip = ensureFullNipWithPrefix(safeGetStorage('nomor_magang'));
             
             let payload = {
-                nama_peserta: localStorage.getItem('nama_peserta'),
-                nomor_magang: ensureFullNipWithPrefix(localStorage.getItem('nomor_magang')),
-                unit_kerja: localStorage.getItem('unit_kerja'),
+                nama_peserta: safeGetStorage('nama_peserta'),
+                nomor_magang: fullNip,
+                unit_kerja: safeGetStorage('unit_kerja'),
                 waktu: nowObj.toLocaleString('id-ID'),
                 waktu_ms: nowMs,
-                jam_masuk: (jenis === 'PAGI' || jenis === 'IZIN_PAGI') ? jamMenitStr : null,
+                jam_masuk: (jenis === 'PAGI' || jenis === 'IZIN_PAGI') ? jamLengkapStr : null,
                 jenis: jenis,
                 kategori_izin: kategoriIzin || null,
                 lokasi: userLocation,
@@ -2005,33 +2135,37 @@
                 file_bukti_mime: fileBukti ? fileBukti.type : null
             };
             
-            const kirimKeDatabase = (finalPayload) => {
-                fetch(APPS_SCRIPT_URL, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(finalPayload)
-                })
-                .then(() => {
-                    localStorage.setItem('attendance_date_key', nowObj.toDateString());
+            const kirimKeDatabase = async (finalPayload) => {
+                try {
+                    const serverRes = await fetchJsonSafe(APPS_SCRIPT_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'text/plain;charset=utf-8'
+                        },
+                        body: JSON.stringify(finalPayload)
+                    });
+
+                    if (serverRes.status !== 'ok') {
+                        throw new Error(serverRes.message || 'Server menolak penyimpanan absensi.');
+                    }
+
+                    safeSetStorage('attendance_date_key', nowObj.toDateString());
 
                     if (jenis === 'PAGI') {
-                        localStorage.setItem('waktu_masuk', nowMs.toString());
-                        const notePagi = localStorage.getItem('izin_pagi_note');
-                        showToast(notePagi ? `Absen Datang (Izin Terlambat) jam ${jamMenitStr} tercatat!` : "Absen Datang berhasil dicatat!");
+                        safeSetStorage('waktu_masuk', nowMs.toString());
+                        const notePagi = safeGetStorage('izin_pagi_note');
+                        showToast(notePagi ? `Absen Datang (Izin Terlambat) jam ${jamMenitStr} tercatat!` : `Absen Datang jam ${jamMenitStr} berhasil dicatat!`);
                     } else if (jenis === 'PULANG') {
-                        localStorage.setItem('waktu_pulang', nowMs.toString());
+                        safeSetStorage('waktu_pulang', nowMs.toString());
 
-                        const masukStored = localStorage.getItem('waktu_masuk') || localStorage.getItem('waktu_izin_pagi');
+                        const masukStored = safeGetStorage('waktu_masuk') || safeGetStorage('waktu_izin_pagi');
                         if (masukStored) {
                             const mDate = new Date(parseInt(masukStored, 10));
                             const totalSec = mDate.getHours() * 3600 + mDate.getMinutes() * 60 + mDate.getSeconds();
-                            if (totalSec <= (8 * 3600 + 60) && !localStorage.getItem('izin_pagi_note')) {
-                                const prevStreak = parseInt(localStorage.getItem('streak_disiplin') || '0', 10);
+                            if (totalSec <= (8 * 3600 + 60) && !safeGetStorage('izin_pagi_note')) {
+                                const prevStreak = parseInt(safeGetStorage('streak_disiplin') || '0', 10);
                                 const nextStreak = prevStreak + 1;
-                                localStorage.setItem('streak_disiplin', String(nextStreak));
+                                safeSetStorage('streak_disiplin', String(nextStreak));
                                 const evalResult = evaluateStreakMilestone(nextStreak);
                                 updateAppraisalUI(evalResult);
 
@@ -2048,39 +2182,42 @@
                             showToast("Absen & Laporan terkirim. Selamat beristirahat!", "🎉");
                         }
                     } else if (jenis === 'IZIN') {
-                        localStorage.setItem('status_izin', kategoriIzin || 'Izin Tidak Hadir');
-                        const curStreak = parseInt(localStorage.getItem('streak_disiplin') || '0', 10);
+                        safeSetStorage('status_izin', kategoriIzin || 'Izin Tidak Hadir');
+                        const curStreak = parseInt(safeGetStorage('streak_disiplin') || '0', 10);
                         updateAppraisalUI(evaluateStreakMilestone(curStreak));
                         showToast("Pengajuan Izin Tidak Hadir berhasil dikirim!", "📋");
                     } else if (jenis === 'IZIN_PAGI') {
-                        localStorage.setItem('waktu_izin_pagi', nowMs.toString());
-                        if (!localStorage.getItem('waktu_masuk')) {
-                            localStorage.setItem('waktu_masuk', nowMs.toString());
-                        }
-                        localStorage.setItem('izin_pagi_note', kategoriIzin || 'Izin Datang Terlambat');
+                        safeSetStorage('waktu_izin_pagi', nowMs.toString());
+                        safeSetStorage('waktu_masuk', nowMs.toString());
+                        safeSetStorage('izin_pagi_note', kategoriIzin || 'Izin Datang Terlambat');
                         showToast(`Izin Datang Terlambat & jam masuk ${jamMenitStr} tercatat!`, "🌅");
                     } else if (jenis === 'IZIN_PULANG_CEPAT') {
-                        localStorage.setItem('waktu_pulang', nowMs.toString());
+                        safeSetStorage('waktu_pulang', nowMs.toString());
                         showToast("Izin Pulang Lebih Cepat tercatat. Hati-hati di jalan!", "🏃");
                     }
 
-                    if(navigator.vibrate) navigator.vibrate(50);
+                    if (navigator.vibrate) navigator.vibrate(50);
 
                     attendanceProcessing = false;
                     setPulangModalProcessing(false);
                     setIzinModalProcessing(false);
                     if (isIzinType) closeIzinModal();
                     updateClockAndUI();
-                })
-                .catch(err => {
+
+                    // Sinkronkan ulang dari server agar waktuMasukMs & riwayat pasti selaras dengan Log_Absensi
+                    if (fullNip) {
+                        sinkronkanSesiServer(fullNip);
+                    }
+                } catch (err) {
                     console.error("Error detail:", err);
-                    showToast("Gagal mengirim data! Periksa koneksi internet.", "❌");
+                    const errMsg = (err && err.message) ? err.message : 'Gagal mengirim data! Periksa koneksi internet.';
+                    showToast(errMsg, "❌");
 
                     attendanceProcessing = false;
                     setPulangModalProcessing(false);
                     setIzinModalProcessing(false);
                     updateClockAndUI();
-                });
+                }
             };
 
             const bacaDanKirimFile = (file) => {
@@ -2102,16 +2239,20 @@
                             c.getContext('2d').drawImage(img, 0, 0, w, h);
                             payload.file_bukti_base64 = c.toDataURL('image/jpeg', 0.8);
                             payload.file_bukti_mime = 'image/jpeg';
-                            if (!payload.file_bukti_nama.toLowerCase().endsWith('.jpg')) {
+                            if (payload.file_bukti_nama && !payload.file_bukti_nama.toLowerCase().endsWith('.jpg')) {
                                 payload.file_bukti_nama = payload.file_bukti_nama.replace(/\.[^.]+$/, '') + '.jpg';
                             }
                             kirimKeDatabase(payload);
                         };
                         img.onerror = function() {
-                            payload.file_bukti_base64 = ev.target.result;
+                            payload.file_bukti_base64 = ev && ev.target ? ev.target.result : null;
                             kirimKeDatabase(payload);
                         };
-                        img.src = ev.target.result;
+                        if (ev && ev.target && ev.target.result) {
+                            img.src = ev.target.result;
+                        } else {
+                            kirimKeDatabase(payload);
+                        }
                     };
                     readerImg.onerror = function(err) {
                         console.error("FileReader gambar error:", err);
@@ -2133,7 +2274,7 @@
                     }
                     const reader = new FileReader();
                     reader.onload = function(e) {
-                        payload.file_bukti_base64 = e.target.result;
+                        payload.file_bukti_base64 = e && e.target ? e.target.result : null;
                         kirimKeDatabase(payload);
                     };
                     reader.onerror = function(err) {
@@ -2155,7 +2296,8 @@
             }
         } catch (err) {
             console.error("Proses absensi error:", err);
-            showToast("Absensi gagal diproses. Silakan coba lagi.", "❌");
+            const msg = (err && err.message) ? err.message : "Absensi gagal diproses. Silakan coba lagi.";
+            showToast(msg, "❌");
             attendanceProcessing = false;
             setPulangModalProcessing(false);
             setIzinModalProcessing(false);
@@ -2163,7 +2305,11 @@
         }
     }
 
-    initialize();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initialize);
+    } else {
+        initialize();
+    }
 </script>
 
 </body>
