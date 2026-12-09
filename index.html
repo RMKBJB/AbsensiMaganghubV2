@@ -1319,7 +1319,8 @@
 
             if (waktuMasuk || waktuPulang || statusIzin || izinPagiNote) {
                 const tglStr = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-                const masukDate = waktuMasuk ? new Date(parseInt(waktuMasuk, 10)) : null;
+                const masukMs = waktuMasuk ? parseInt(waktuMasuk, 10) : NaN;
+                const masukDate = Number.isFinite(masukMs) ? new Date(masukMs) : null;
                 const jamM = masukDate ? masukDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
                 const jamP = waktuPulang ? new Date(parseInt(waktuPulang, 10)).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
 
@@ -1332,7 +1333,7 @@
                 } else if (izinPagiNote) {
                     statusLabel = 'Izin Datang Terlambat';
                     statusType = 'IZIN_PARSIAL';
-                    terlambatCount = 1;
+                    if (masukDate) terlambatCount = 1;
                 } else if (masukDate) {
                     const totalSeconds = masukDate.getHours() * 3600 + masukDate.getMinutes() * 60 + masukDate.getSeconds();
                     if (totalSeconds <= (8 * 3600 + 60)) {
@@ -1572,7 +1573,7 @@
             if (!waktuMasuk && !izinPagiNote) {
                 setupButton(btn, "☀️ Rekam Absen Datang", "bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-lg shadow-blue-500/30", false, "PAGI");
             } else if (izinPagiNote && !waktuMasuk) {
-                setupButton(btn, "🌅 Izin Terlambat Tercatat", "bg-white/70 text-amber-800", true, null);
+                setupButton(btn, "🌅 Rekam Absen Datang (Izin Terlambat)", "bg-gradient-to-r from-amber-500 to-orange-400 text-white shadow-lg shadow-amber-500/30", false, "PAGI");
             } else {
                 setupButton(btn, "🔒 Sudah Absen Datang", "bg-white/60 text-gray-500", true, null);
             }
@@ -1708,7 +1709,7 @@
         if (jenis === 'IZIN') {
             hint.innerText = 'Untuk ketidakhadiran penuh sepanjang hari kerja.';
         } else if (jenis === 'IZIN_PAGI') {
-            hint.innerText = 'Untuk datang terlambat di pagi hari. Tetap lakukan absen pulang saat selesai.';
+            hint.innerText = 'Untuk datang terlambat di pagi hari. Jam kedatangan saat ini akan tercatat dan Anda tetap bisa absen pulang saat selesai.';
         } else if (jenis === 'IZIN_PULANG_CEPAT') {
             hint.innerText = 'Untuk pulang sebelum jam kerja selesai. Sesi hari ini otomatis ditutup.';
         }
@@ -1966,12 +1967,15 @@
 
             const nowObj = new Date();
             const nowMs = nowObj.getTime();
+            const jamMenitStr = nowObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
             
             let payload = {
                 nama_peserta: localStorage.getItem('nama_peserta'),
                 nomor_magang: ensureFullNipWithPrefix(localStorage.getItem('nomor_magang')),
                 unit_kerja: localStorage.getItem('unit_kerja'),
                 waktu: nowObj.toLocaleString('id-ID'),
+                waktu_ms: nowMs,
+                jam_masuk: (jenis === 'PAGI' || jenis === 'IZIN_PAGI') ? jamMenitStr : null,
                 jenis: jenis,
                 kategori_izin: kategoriIzin || null,
                 lokasi: userLocation,
@@ -1996,7 +2000,8 @@
 
                     if (jenis === 'PAGI') {
                         localStorage.setItem('waktu_masuk', nowMs.toString());
-                        showToast("Absen Datang berhasil dicatat!");
+                        const notePagi = localStorage.getItem('izin_pagi_note');
+                        showToast(notePagi ? `Absen Datang (Izin Terlambat) jam ${jamMenitStr} tercatat!` : "Absen Datang berhasil dicatat!");
                     } else if (jenis === 'PULANG') {
                         localStorage.setItem('waktu_pulang', nowMs.toString());
 
@@ -2027,8 +2032,11 @@
                         localStorage.setItem('status_izin', kategoriIzin || 'Izin Tidak Hadir');
                         showToast("Pengajuan Izin Tidak Hadir berhasil dikirim!", "📋");
                     } else if (jenis === 'IZIN_PAGI') {
+                        if (!localStorage.getItem('waktu_masuk')) {
+                            localStorage.setItem('waktu_masuk', nowMs.toString());
+                        }
                         localStorage.setItem('izin_pagi_note', kategoriIzin || 'Izin Datang Terlambat');
-                        showToast("Izin Datang Terlambat tercatat!", "🌅");
+                        showToast(`Izin Datang Terlambat & jam masuk ${jamMenitStr} tercatat!`, "🌅");
                     } else if (jenis === 'IZIN_PULANG_CEPAT') {
                         localStorage.setItem('waktu_pulang', nowMs.toString());
                         showToast("Izin Pulang Lebih Cepat tercatat. Hati-hati di jalan!", "🏃");
