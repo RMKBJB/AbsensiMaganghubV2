@@ -546,7 +546,7 @@
 </div>
 
 <script>
-    const MIN_WORK_MS = 4 * 60 * 60 * 1000; // 14.400.000 ms (4 jam); 
+    const MIN_WORK_MS = 4 * 60 * 60 * 1000; // 14.400.000 ms (4 jam)
     const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby-YNOKFXQiBVDwJRs9-pBVnVuC3BWNXUvkpAFx8XSak9BjWDzdDffeiUi5GZaryEfzoQ/exec';
     const ANNOUNCEMENT_POLL_MS = 180000;
     const ANNOUNCEMENT_VISIBILITY_COOLDOWN_MS = 30000;
@@ -588,8 +588,20 @@
     ];
 
     // ==========================================
-    // HELPER AUTO-FORMATTER NIP (MH.XX.XX.XXXX)
+    // HELPER FORMAT ANGKA & NIP (MH.XX.XX.XXXX)
     // ==========================================
+    function pad2(num) {
+        return String(num).padStart(2, '0');
+    }
+
+    function formatClockHhMm(msValue) {
+        const parsed = Number(msValue);
+        if (!Number.isFinite(parsed) || parsed <= 0) return '-';
+        const d = new Date(parsed);
+        if (!Number.isFinite(d.getTime())) return '-';
+        return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+
     function formatNipDigits(rawValue) {
         const stripped = String(rawValue || '').toUpperCase().replace(/^MH\.?/i, '');
         const digits = stripped.replace(/\D/g, '').slice(0, 8);
@@ -918,6 +930,9 @@
                         }
                         if (data.todayStatus.izinPagiNote) {
                             localStorage.setItem('izin_pagi_note', data.todayStatus.izinPagiNote);
+                            if (data.todayStatus.waktuMasukMs) {
+                                localStorage.setItem('waktu_izin_pagi', String(data.todayStatus.waktuMasukMs));
+                            }
                         }
                     }
 
@@ -1216,7 +1231,7 @@
         const now = new Date();
         for (let i = 0; i < 4; i++) {
             const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-            const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
             const label = d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
             const opt = document.createElement('option');
             opt.value = value;
@@ -1245,7 +1260,7 @@
                 }
             }
         } catch (err) {
-            // Fallback membaca log lokal perangkat selama backend belum diperbarui
+            // Fallback membaca log lokal perangkat jika panggilan server gagal
         }
 
         if (!rekapPayload) {
@@ -1263,10 +1278,11 @@
 
         if (typeof rekapPayload.streakDays === 'number') {
             localStorage.setItem('streak_disiplin', String(rekapPayload.streakDays));
-            updateAppraisalUI(evaluateStreakMilestone(rekapPayload.streakDays, {
-                perfectMonth: rekapPayload.summary.persentase === 100 && rekapPayload.summary.terlambat === 0 && rekapPayload.summary.hadir > 0
-            }));
         }
+        const currentStreak = parseInt(localStorage.getItem('streak_disiplin') || '0', 10);
+        updateAppraisalUI(evaluateStreakMilestone(currentStreak, {
+            perfectMonth: rekapPayload.summary.persentase === 100 && rekapPayload.summary.terlambat === 0 && rekapPayload.summary.hadir > 0
+        }));
 
         if (!rekapPayload.logs || rekapPayload.logs.length === 0) {
             timelineList.innerHTML = `
@@ -1306,7 +1322,7 @@
 
     function buildLocalPreviewRekap(periode) {
         const now = new Date();
-        const currentPeriode = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const currentPeriode = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
         const logs = [];
         let tepatWaktuCount = 0;
         let terlambatCount = 0;
@@ -1316,13 +1332,15 @@
             const waktuPulang = localStorage.getItem('waktu_pulang');
             const statusIzin = localStorage.getItem('status_izin');
             const izinPagiNote = localStorage.getItem('izin_pagi_note');
+            const waktuIzinPagi = localStorage.getItem('waktu_izin_pagi');
 
-            if (waktuMasuk || waktuPulang || statusIzin || izinPagiNote) {
+            if (waktuMasuk || waktuPulang || statusIzin || izinPagiNote || waktuIzinPagi) {
                 const tglStr = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-                const masukMs = waktuMasuk ? parseInt(waktuMasuk, 10) : NaN;
+                const effectiveMasukRaw = waktuMasuk || waktuIzinPagi;
+                const masukMs = effectiveMasukRaw ? parseInt(effectiveMasukRaw, 10) : NaN;
                 const masukDate = Number.isFinite(masukMs) ? new Date(masukMs) : null;
-                const jamM = masukDate ? masukDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
-                const jamP = waktuPulang ? new Date(parseInt(waktuPulang, 10)).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
+                const jamM = formatClockHhMm(masukMs);
+                const jamP = formatClockHhMm(waktuPulang);
 
                 let statusLabel = 'Tepat Waktu';
                 let statusType = 'HADIR';
@@ -1491,6 +1509,7 @@
             localStorage.removeItem('waktu_pulang');
             localStorage.removeItem('status_izin');
             localStorage.removeItem('izin_pagi_note');
+            localStorage.removeItem('waktu_izin_pagi');
             localStorage.setItem('attendance_date_key', todayKey);
         }
 
@@ -1549,10 +1568,10 @@
         // 3. TIMER DURASI MAGANG
         if (waktuMasuk && !waktuPulang && !statusIzin) {
             timerBlock.classList.remove('hidden');
-            const diff = now.getTime() - parseInt(waktuMasuk, 10);
-            const h = String(Math.floor(diff / (1000 * 60 * 60))).padStart(2, '0');
-            const m = String(Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))).padStart(2, '0');
-            const s = String(Math.floor((diff % (1000 * 60)) / 1000)).padStart(2, '0');
+            const diff = Math.max(0, now.getTime() - parseInt(waktuMasuk, 10));
+            const h = pad2(Math.floor(diff / (1000 * 60 * 60)));
+            const m = pad2(Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)));
+            const s = pad2(Math.floor((diff % (1000 * 60)) / 1000));
             timerText.innerText = `${h}:${m}:${s}`;
         } else {
             timerBlock.classList.add('hidden');
@@ -1967,7 +1986,7 @@
 
             const nowObj = new Date();
             const nowMs = nowObj.getTime();
-            const jamMenitStr = nowObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            const jamMenitStr = `${pad2(nowObj.getHours())}:${pad2(nowObj.getMinutes())}`;
             
             let payload = {
                 nama_peserta: localStorage.getItem('nama_peserta'),
@@ -2005,11 +2024,11 @@
                     } else if (jenis === 'PULANG') {
                         localStorage.setItem('waktu_pulang', nowMs.toString());
 
-                        const masukStored = localStorage.getItem('waktu_masuk');
+                        const masukStored = localStorage.getItem('waktu_masuk') || localStorage.getItem('waktu_izin_pagi');
                         if (masukStored) {
                             const mDate = new Date(parseInt(masukStored, 10));
                             const totalSec = mDate.getHours() * 3600 + mDate.getMinutes() * 60 + mDate.getSeconds();
-                            if (totalSec <= (8 * 3600 + 60)) {
+                            if (totalSec <= (8 * 3600 + 60) && !localStorage.getItem('izin_pagi_note')) {
                                 const prevStreak = parseInt(localStorage.getItem('streak_disiplin') || '0', 10);
                                 const nextStreak = prevStreak + 1;
                                 localStorage.setItem('streak_disiplin', String(nextStreak));
@@ -2030,8 +2049,11 @@
                         }
                     } else if (jenis === 'IZIN') {
                         localStorage.setItem('status_izin', kategoriIzin || 'Izin Tidak Hadir');
+                        const curStreak = parseInt(localStorage.getItem('streak_disiplin') || '0', 10);
+                        updateAppraisalUI(evaluateStreakMilestone(curStreak));
                         showToast("Pengajuan Izin Tidak Hadir berhasil dikirim!", "📋");
                     } else if (jenis === 'IZIN_PAGI') {
+                        localStorage.setItem('waktu_izin_pagi', nowMs.toString());
                         if (!localStorage.getItem('waktu_masuk')) {
                             localStorage.setItem('waktu_masuk', nowMs.toString());
                         }
