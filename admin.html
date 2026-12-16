@@ -1706,7 +1706,7 @@
                     r.statusRaw,
                     r.catatan,
                     r.gps
-                ].map(val => `"${String(val || '').replace(/"/g, '""')}"`).join(','))
+                ].map(val => '"' + String(val || '').split('"').join('""') + '"').join(','))
             ];
             const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
@@ -1720,11 +1720,11 @@
 
         function escapeHtml(str) {
             return String(str ?? '')
-                .replace(/&/g, '&')
-                .replace(/</g, '<')
-                .replace(/>/g, '>')
-                .replace(/"/g, '"')
-                .replace(/'/g, ''');
+                .replace(/\u0026/g, '\u0026amp;')
+                .replace(/\u003c/g, '\u0026lt;')
+                .replace(/\u003e/g, '\u0026gt;')
+                .replace(/\u0022/g, '\u0026quot;')
+                .replace(/\u0027/g, '\u0026#39;');
         }
 
         function initPinGateOnEntry() {
