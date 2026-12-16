@@ -69,13 +69,13 @@
 <body class="text-slate-800 antialiased pb-safe-nav">
 
     <!-- TOAST -->
-    <div id="admin-toast" class="fixed top-4 left-4 right-4 sm:left-auto sm:right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2.5 transition-all duration-300 opacity-0 -translate-y-4 pointer-events-none sm:max-w-sm">
+    <div id="admin-toast" class="fixed top-4 left-4 right-4 sm:left-auto sm:right-5 z-[80] bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2.5 transition-all duration-300 opacity-0 -translate-y-4 pointer-events-none sm:max-w-sm">
         <span id="admin-toast-icon">ℹ️</span>
         <span id="admin-toast-msg"></span>
     </div>
 
     <!-- PIN GATE MODAL -->
-    <div id="pin-modal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div id="pin-modal" style="display: none;" class="fixed inset-0 z-[70] bg-slate-900/75 backdrop-blur-sm hidden items-center justify-center p-4">
         <form onsubmit="handlePinSubmit(event)" class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
             <div>
                 <span class="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-sky-100 text-sky-700">Akses Administrator</span>
@@ -866,18 +866,22 @@
 
         function openPinModal() {
             const modal = document.getElementById('pin-modal');
+            if (!modal) return;
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+            modal.style.display = 'flex';
             setTimeout(() => {
                 const inp = document.getElementById('admin-pin-input');
                 if (inp) inp.focus();
-            }, 100);
+            }, 80);
         }
 
         function closePinModal() {
             const modal = document.getElementById('pin-modal');
+            if (!modal) return;
             modal.classList.add('hidden');
             modal.classList.remove('flex');
+            modal.style.display = 'none';
         }
 
         function handlePinSubmit(event) {
