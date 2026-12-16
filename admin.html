@@ -99,7 +99,7 @@
                 <div class="min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <h1 class="text-sm sm:text-lg font-black text-slate-900 tracking-tight truncate">Admin Monitoring</h1>
-                        <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">V2.1</span>
+                        <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">V2.2</span>
                         <span id="admin-role-badge" class="hidden text-[10px] sm:text-[11px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-800">Role</span>
                         <span id="admin-data-source" class="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600">Terkunci</span>
                     </div>
@@ -481,7 +481,7 @@
 
             <div class="grid grid-cols-4 gap-2 text-center bg-sky-50/70 border border-sky-100 rounded-2xl p-2.5 text-xs">
                 <div>
-                    <span class="text-[10px] font-bold text-slate-500 block">Hadir (Bln)</span>
+                    <span id="modal-m-hadir-lbl" class="text-[10px] font-bold text-slate-500 block">Hadir (Bln)</span>
                     <span id="modal-m-hadir" class="font-black text-slate-900 text-sm">0</span>
                 </div>
                 <div>
@@ -530,11 +530,11 @@
 
             <div class="grid grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-100 text-xs">
                 <div>
-                    <span class="text-slate-400 font-semibold block">Jam Masuk</span>
+                    <span id="modal-masuk-lbl" class="text-slate-400 font-semibold block">Jam Masuk</span>
                     <span id="modal-masuk" class="font-extrabold text-slate-800">-</span>
                 </div>
                 <div>
-                    <span class="text-slate-400 font-semibold block">Jam Pulang</span>
+                    <span id="modal-pulang-lbl" class="text-slate-400 font-semibold block">Jam Pulang</span>
                     <span id="modal-pulang" class="font-extrabold text-slate-800">-</span>
                 </div>
                 <div class="col-span-2">
@@ -548,7 +548,7 @@
 
             <div>
                 <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Catatan Aktivitas / Izin</p>
-                <div id="modal-catatan" class="text-xs text-slate-700 bg-slate-50 rounded-2xl p-3 border border-slate-100 min-h-[54px]">-</div>
+                <div id="modal-catatan" class="text-xs text-slate-700 bg-slate-50 rounded-2xl p-3 border border-slate-100 min-h-[54px] whitespace-pre-line">-</div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -567,9 +567,10 @@
     <script>
         const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbze4NOYo_1YPr_NBDZprZIWH0B6s52idYktW_2If-jpbQQXzD5thpT3SgBZAv8pD04fZw/exec';
         const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 menit idle (tidak mengunci saat pindah tab/aplikasi lain)
+        const MAX_PERIOD_DAYS = 31;
 
         let allRecords = [];
-        let periodLogsCache = [];
+        let periodSnapshotsByDate = {}; // { 'YYYY-MM-DD': [mappedRecords...] }
         let filteredRecords = [];
         let activeModalRecord = null;
         let isSubmittingAnnouncement = false;
@@ -688,13 +689,17 @@
             return el ? el.value : 'DAILY';
         }
 
+        function formatLocalIsoDate(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
         function getMonthOffsetDays(isoDate, deltaDays) {
             const base = new Date(`${isoDate || getTodayIso()}T00:00:00`);
             base.setDate(base.getDate() + deltaDays);
-            const y = base.getFullYear();
-            const m = String(base.getMonth() + 1).padStart(2, '0');
-            const d = String(base.getDate()).padStart(2, '0');
-            return `${y}-${m}-${d}`;
+            return formatLocalIsoDate(base);
         }
 
         function initPeriodInputs() {
@@ -705,7 +710,7 @@
             const monthEl = document.getElementById('filter-month');
 
             if (dateEl && !dateEl.value) dateEl.value = today;
-            if (startEl && !startEl.value) startEl.value = getMonthOffsetDays(today, -6);
+            if (startEl && !startEl.value) startEl.value = getMonthOffsetDays(today, -1);
             if (endEl && !endEl.value) endEl.value = today;
             if (monthEl && !monthEl.value) monthEl.value = today.slice(0, 7);
         }
@@ -740,14 +745,14 @@
             if (mode === 'DAILY') {
                 await loadAdminDashboard(false);
             } else {
-                await loadPeriodLogsForCurrentMode(true);
+                await loadPeriodSnapshotsForCurrentMode(true);
                 applyFilters();
             }
         }
 
         async function handleRangeOrMonthChange() {
             if (!adminPin) return;
-            await loadPeriodLogsForCurrentMode(false);
+            await loadPeriodSnapshotsForCurrentMode(true);
             applyFilters();
         }
 
@@ -865,7 +870,7 @@
 
             closeDetailModal();
             allRecords = [];
-            periodLogsCache = [];
+            periodSnapshotsByDate = {};
             filteredRecords = [];
             applyRoleUiState();
             switchMobileView('monitoring');
@@ -907,11 +912,7 @@
         });
 
         function getTodayIso() {
-            const now = new Date();
-            const y = now.getFullYear();
-            const m = String(now.getMonth() + 1).padStart(2, '0');
-            const d = String(now.getDate()).padStart(2, '0');
-            return `${y}-${m}-${d}`;
+            return formatLocalIsoDate(new Date());
         }
 
         function isMissingCheckout(record) {
@@ -986,6 +987,7 @@
                 return;
             }
 
+            const isPeriod = getMonitoringMode() !== 'DAILY';
             const map = {};
             rows.forEach(r => {
                 const u = r.unit || 'Tanpa Unit';
@@ -993,32 +995,47 @@
                     map[u] = {
                         unit: u,
                         wilayah: r.wilayah || '-',
-                        total: 0,
+                        pesertaCount: 0,
+                        totalSlot: 0,
                         hadir: 0,
                         telat: 0,
                         izin: 0,
                         belum: 0
                     };
                 }
-                map[u].total += 1;
-                if (r.statusCategory === 'TEPAT_WAKTU') map[u].hadir += 1;
-                else if (r.statusCategory === 'TERLAMBAT') map[u].telat += 1;
-                else if (r.statusCategory === 'IZIN') map[u].izin += 1;
-                else map[u].belum += 1;
+                map[u].pesertaCount += 1;
+                if (isPeriod) {
+                    const st = r.periodStats || {};
+                    map[u].hadir += Number(st.tepat || 0);
+                    map[u].telat += Number(st.telat || 0);
+                    map[u].izin += Number(st.izin || 0);
+                    map[u].totalSlot += Number(st.totalDays || 0);
+                    if (Number(st.tepat || 0) + Number(st.telat || 0) + Number(st.izin || 0) === 0) {
+                        map[u].belum += 1;
+                    }
+                } else {
+                    map[u].totalSlot += 1;
+                    if (r.statusCategory === 'TEPAT_WAKTU') map[u].hadir += 1;
+                    else if (r.statusCategory === 'TERLAMBAT') map[u].telat += 1;
+                    else if (r.statusCategory === 'IZIN') map[u].izin += 1;
+                    else map[u].belum += 1;
+                }
             });
 
-            const list = Object.values(map).sort((a, b) => b.total - a.total);
+            const list = Object.values(map).sort((a, b) => b.pesertaCount - a.pesertaCount);
             grid.innerHTML = list.map(item => {
                 const attended = item.hadir + item.telat;
-                const pct = item.total > 0 ? Math.round((attended / item.total) * 100) : 0;
+                const denom = isPeriod ? Math.max(item.totalSlot, 1) : Math.max(item.pesertaCount, 1);
+                const pct = Math.min(100, Math.round((attended / denom) * 100));
+                const ratioLabel = isPeriod ? `${attended}/${item.totalSlot} hari` : `${attended}/${item.pesertaCount}`;
                 return `
                     <button type="button" onclick="selectUnitFromSummary('${escapeHtml(item.unit)}')" class="text-left p-3 rounded-xl bg-white/95 hover:bg-sky-50/80 border border-slate-200/80 transition space-y-1.5">
                         <div class="flex items-center justify-between gap-2">
                             <div class="min-w-0">
                                 <span class="text-xs font-extrabold text-slate-900 truncate block">${escapeHtml(item.unit)}</span>
-                                <span class="text-[10px] font-bold text-slate-400">${escapeHtml(item.wilayah)}</span>
+                                <span class="text-[10px] font-bold text-slate-400">${escapeHtml(item.wilayah)} • ${item.pesertaCount} peserta</span>
                             </div>
-                            <span class="text-[11px] font-black text-sky-700 shrink-0">${pct}% (${attended}/${item.total})</span>
+                            <span class="text-[11px] font-black text-sky-700 shrink-0">${pct}% (${ratioLabel})</span>
                         </div>
                         <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
                             <div class="h-full bg-emerald-500 rounded-full" style="width:${pct}%"></div>
@@ -1264,6 +1281,11 @@
 
             return [...rows].sort((a, b) => {
                 if (col === 'masuk' || col === 'pulang') {
+                    if (a.isPeriodSummary && b.isPeriodSummary) {
+                        const numA = col === 'masuk' ? Number(a.periodStats?.hadirHari ?? 0) : Number(a.periodStats?.izin ?? 0);
+                        const numB = col === 'masuk' ? Number(b.periodStats?.hadirHari ?? 0) : Number(b.periodStats?.izin ?? 0);
+                        return (numA - numB) * dir;
+                    }
                     const secA = parseTimeToSeconds(col === 'masuk' ? a.jamMasuk : a.jamPulang);
                     const secB = parseTimeToSeconds(col === 'masuk' ? b.jamMasuk : b.jamPulang);
                     if (secA === null && secB === null) return 0;
@@ -1306,72 +1328,104 @@
             return records.filter(r => normalizeWilayahValue(r.wilayah) === target);
         }
 
-        async function fetchLogsForMonth(monthIso) {
-            const url = `${APPS_SCRIPT_URL}?action=getRekap&periode=${encodeURIComponent(monthIso)}&_t=${Date.now()}`;
+        function mapDashboardRecords(rawRecords) {
+            return (rawRecords || []).map(r => ({
+                ...r,
+                noHp: r.noHp || r.no_hp || '',
+                wilayah: String(r.wilayah || '-').trim() || '-',
+                batch: extractBatch(r.nip, r.batch || r.angkatan || ''),
+                perananTugas: String(r.perananTugas || r.peranan_tugas || r.peran || '-').trim() || '-',
+                statusCategory: categorizeStatus(r.statusRaw || r.status),
+                monthly: r.monthly || { hadirHari: 0, tepat: 0, telat: 0, izin: 0 }
+            }));
+        }
+
+        async function fetchSingleDateDashboard(isoDate) {
+            const url = `${APPS_SCRIPT_URL}?action=getAdminDashboard&tanggal=${encodeURIComponent(isoDate)}&pin=${encodeURIComponent(adminPin)}&_t=${Date.now()}`;
             const res = await fetch(url);
             const json = JSON.parse(await res.text());
-            if (json && json.status === 'ok' && Array.isArray(json.rekap && json.rekap.logs)) {
-                return json.rekap.logs;
+            if (!json || json.status !== 'ok' || !Array.isArray(json.records)) {
+                return [];
             }
-            if (json && json.status === 'ok' && Array.isArray(json.logs)) {
-                return json.logs;
-            }
-            return [];
+            return filterRecordsByAllowedWilayah(mapDashboardRecords(json.records));
         }
 
-        function getTargetMonthsForMode() {
+        function buildDateListForCurrentMode() {
             const mode = getMonitoringMode();
-            if (mode === 'MONTHLY') {
-                const m = document.getElementById('filter-month').value || getTodayIso().slice(0, 7);
-                return [m];
-            }
-            const start = document.getElementById('filter-date-start').value || getTodayIso();
-            const end = document.getElementById('filter-date-end').value || start;
-            const sIso = start <= end ? start : end;
-            const eIso = start <= end ? end : start;
+            const today = getTodayIso();
 
-            const months = new Set();
-            let cur = new Date(`${sIso.slice(0, 7)}-01T00:00:00`);
-            const last = new Date(`${eIso.slice(0, 7)}-01T00:00:00`);
-            while (cur <= last) {
-                months.add(`${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}`);
-                cur.setMonth(cur.getMonth() + 1);
+            if (mode === 'MONTHLY') {
+                const mIso = document.getElementById('filter-month').value || today.slice(0, 7);
+                const [yearStr, monthStr] = mIso.split('-');
+                const year = Number(yearStr);
+                const monthIdx = Number(monthStr) - 1;
+                const lastDayOfMonth = new Date(year, monthIdx + 1, 0).getDate();
+                const dates = [];
+                for (let d = 1; d <= lastDayOfMonth; d++) {
+                    const iso = `${yearStr}-${monthStr}-${String(d).padStart(2, '0')}`;
+                    if (iso > today) break; // Jangan tarik tanggal masa depan
+                    dates.push(iso);
+                }
+                return dates.length ? dates : [`${mIso}-01`];
             }
-            return [...months];
+
+            const rawStart = document.getElementById('filter-date-start').value || today;
+            const rawEnd = document.getElementById('filter-date-end').value || rawStart;
+            const sIso = rawStart <= rawEnd ? rawStart : rawEnd;
+            const eIso = rawStart <= rawEnd ? rawEnd : rawStart;
+
+            const dates = [];
+            let cur = new Date(`${sIso}T00:00:00`);
+            const end = new Date(`${eIso}T00:00:00`);
+            while (cur <= end && dates.length < MAX_PERIOD_DAYS) {
+                dates.push(formatLocalIsoDate(cur));
+                cur.setDate(cur.getDate() + 1);
+            }
+            return dates;
         }
 
-        async function loadPeriodLogsForCurrentMode(notify = false) {
+        async function loadPeriodSnapshotsForCurrentMode(notify = false) {
             const mode = getMonitoringMode();
             if (mode === 'DAILY') {
-                periodLogsCache = [];
+                periodSnapshotsByDate = {};
                 return;
             }
+
             const badge = document.getElementById('admin-data-source');
-            badge.textContent = 'Sync Periode...';
+            const dates = buildDateListForCurrentMode();
+            badge.textContent = `Sync ${dates.length} hari...`;
+
             try {
-                const months = getTargetMonthsForMode();
-                const batches = await Promise.all(months.map(m => fetchLogsForMonth(m)));
-                const flat = batches.flat();
+                // Ambil secara bertahap (batch 5 request paralel agar cepat & stabil di Apps Script)
+                const nextMap = {};
+                const chunkSize = 5;
+                for (let i = 0; i < dates.length; i += chunkSize) {
+                    const chunk = dates.slice(i, i + chunkSize);
+                    const results = await Promise.all(chunk.map(d => fetchSingleDateDashboard(d)));
+                    chunk.forEach((d, idx) => {
+                        nextMap[d] = results[idx] || [];
+                    });
+                }
 
-                const start = document.getElementById('filter-date-start').value || getTodayIso();
-                const end = document.getElementById('filter-date-end').value || start;
-                const sIso = start <= end ? start : end;
-                const eIso = start <= end ? end : start;
-                const mIso = document.getElementById('filter-month').value || getTodayIso().slice(0, 7);
+                periodSnapshotsByDate = nextMap;
 
-                periodLogsCache = flat.filter(l => {
-                    const d = String(l.tanggal || '').slice(0, 10);
-                    if (!d) return false;
-                    if (mode === 'MONTHLY') return d.startsWith(mIso);
-                    return d >= sIso && d <= eIso;
-                });
+                // Pastikan allRecords terisi dari snapshot terbaru jika belum ada
+                const latestDateWithRows = [...dates].reverse().find(d => (nextMap[d] || []).length > 0);
+                if (latestDateWithRows && !allRecords.length) {
+                    allRecords = nextMap[latestDateWithRows];
+                    populateFilterOptions();
+                }
 
-                badge.textContent = mode === 'MONTHLY' ? `Bulan ${mIso}` : `${sIso} s/d ${eIso}`;
+                badge.textContent = mode === 'MONTHLY'
+                    ? `Bulan ${document.getElementById('filter-month').value} (${dates.length} hr)`
+                    : `${dates[0]} s/d ${dates[dates.length - 1]}`;
                 badge.className = 'text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-lg bg-sky-100 text-sky-800';
-                if (notify) showToast(`Data ${mode === 'MONTHLY' ? 'bulanan' : 'range tanggal'} dimuat.`, '📅');
+
+                if (notify) {
+                    showToast(`Rekap ${dates.length} hari (${dates[0]} s/d ${dates[dates.length - 1]}) berhasil dimuat.`, '📅');
+                }
             } catch (err) {
-                periodLogsCache = [];
-                if (notify) showToast('Gagal memuat log rentang periode dari server.', '⚠️');
+                if (notify) showToast('Gagal memuat rekap range tanggal.', '⚠️');
             }
         }
 
@@ -1412,22 +1466,13 @@
                         adminSession = { role: 'SUPER_ADMIN', allowedWilayah: 'ALL', label: 'Super Admin' };
                     }
 
-                    const mapped = json.records.map(r => ({
-                        ...r,
-                        noHp: r.noHp || r.no_hp || '',
-                        wilayah: String(r.wilayah || '-').trim() || '-',
-                        batch: extractBatch(r.nip, r.batch || r.angkatan || ''),
-                        perananTugas: String(r.perananTugas || r.peranan_tugas || r.peran || '-').trim() || '-',
-                        statusCategory: categorizeStatus(r.statusRaw || r.status),
-                        monthly: r.monthly || { hadirHari: 0, tepat: 0, telat: 0, izin: 0 }
-                    }));
-
+                    const mapped = mapDashboardRecords(json.records);
                     allRecords = filterRecordsByAllowedWilayah(mapped);
                     applyRoleUiState();
                     renderAnnouncements(isSuperAdmin() && Array.isArray(json.announcements) ? json.announcements : []);
 
                     if (getMonitoringMode() !== 'DAILY') {
-                        await loadPeriodLogsForCurrentMode(false);
+                        await loadPeriodSnapshotsForCurrentMode(false);
                     } else {
                         badge.textContent = 'Live';
                         badge.className = 'text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-700';
@@ -1541,28 +1586,46 @@
                 return allRecords.map(r => ({ ...r, isPeriodSummary: false }));
             }
 
-            const logsByNip = {};
-            periodLogsCache.forEach(log => {
-                const key = String(log.nip || '').trim().toLowerCase();
-                if (!key) return;
-                if (!logsByNip[key]) logsByNip[key] = [];
-                logsByNip[key].push(log);
+            const dates = Object.keys(periodSnapshotsByDate).sort();
+            const recordsByNipDate = {};
+            dates.forEach(d => {
+                (periodSnapshotsByDate[d] || []).forEach(rec => {
+                    const key = String(rec.nip || '').trim().toLowerCase();
+                    if (!key) return;
+                    if (!recordsByNipDate[key]) recordsByNipDate[key] = {};
+                    recordsByNipDate[key][d] = rec;
+                });
             });
 
-            return allRecords.map(p => {
+            const baseParticipants = allRecords.length
+                ? allRecords
+                : (dates.length ? (periodSnapshotsByDate[dates[dates.length - 1]] || []) : []);
+
+            return baseParticipants.map(p => {
                 const key = String(p.nip || '').trim().toLowerCase();
-                const pLogs = logsByNip[key] || [];
+                const dayMap = recordsByNipDate[key] || {};
+
                 let tepat = 0;
                 let telat = 0;
                 let izin = 0;
-                const notes = [];
+                let belumHari = 0;
+                const dailyBreakdown = [];
 
-                pLogs.forEach(l => {
-                    const cat = categorizeStatus(l.statusLabel || l.status);
-                    if (cat === 'TEPAT_WAKTU') tepat += 1;
-                    else if (cat === 'TERLAMBAT') telat += 1;
-                    else if (cat === 'IZIN') izin += 1;
-                    if (l.catatan) notes.push(`${l.tanggal || ''}: ${l.catatan}`.trim());
+                dates.forEach(d => {
+                    const dayRec = dayMap[d];
+                    if (!dayRec || dayRec.statusCategory === 'BELUM_HADIR') {
+                        belumHari += 1;
+                        dailyBreakdown.push(`${d}: BELUM TERCATAT`);
+                    } else if (dayRec.statusCategory === 'TEPAT_WAKTU') {
+                        tepat += 1;
+                        dailyBreakdown.push(`${d}: ${dayRec.statusRaw} (${dayRec.jamMasuk || '-'} - ${dayRec.jamPulang || '-'})`);
+                    } else if (dayRec.statusCategory === 'TERLAMBAT') {
+                        telat += 1;
+                        dailyBreakdown.push(`${d}: ${dayRec.statusRaw} (${dayRec.jamMasuk || '-'} - ${dayRec.jamPulang || '-'})`);
+                    } else if (dayRec.statusCategory === 'IZIN') {
+                        izin += 1;
+                        dailyBreakdown.push(`${d}: ${dayRec.statusRaw}${dayRec.catatan ? ` — ${dayRec.catatan}` : ''}`);
+                    }
                 });
 
                 const hadirHari = tepat + telat;
@@ -1582,12 +1645,19 @@
                 return {
                     ...p,
                     tanggal: getPeriodSummaryLabel(),
-                    jamMasuk: `${hadirHari} hari`,
+                    jamMasuk: `${hadirHari}/${dates.length} hr`,
                     jamPulang: `${izin} izin`,
                     statusRaw,
                     statusCategory,
-                    catatan: notes.join(' | ') || p.catatan || '',
-                    periodStats: { hadirHari, tepat, telat, izin },
+                    catatan: dailyBreakdown.join('\n') || p.catatan || '',
+                    periodStats: {
+                        hadirHari,
+                        tepat,
+                        telat,
+                        izin,
+                        belumHari,
+                        totalDays: dates.length
+                    },
                     isPeriodSummary: true
                 };
             });
@@ -1601,7 +1671,7 @@
             if (mode === 'RANGE') {
                 const s = document.getElementById('filter-date-start').value || getTodayIso();
                 const e = document.getElementById('filter-date-end').value || s;
-                return `${s} s/d ${e}`;
+                return s <= e ? `${s} s/d ${e}` : `${e} s/d ${s}`;
             }
             return document.getElementById('filter-date').value || getTodayIso();
         }
@@ -1706,8 +1776,16 @@
                 if (peranVal !== 'ALL' && r.perananTugas !== peranVal) return false;
                 if (statusVal === 'BELUM_PULANG') {
                     if (isPeriod || !isMissingCheckout(r)) return false;
-                } else if (statusVal !== 'ALL' && r.statusCategory !== statusVal) {
-                    return false;
+                } else if (statusVal !== 'ALL') {
+                    if (isPeriod) {
+                        const st = r.periodStats || {};
+                        if (statusVal === 'TEPAT_WAKTU' && Number(st.tepat || 0) === 0) return false;
+                        if (statusVal === 'TERLAMBAT' && Number(st.telat || 0) === 0) return false;
+                        if (statusVal === 'IZIN' && Number(st.izin || 0) === 0) return false;
+                        if (statusVal === 'BELUM_HADIR' && Number(st.belumHari || 0) === 0) return false;
+                    } else if (r.statusCategory !== statusVal) {
+                        return false;
+                    }
                 }
                 if (onlyFollowUp && r.statusCategory === 'TEPAT_WAKTU' && (isPeriod || !isMissingCheckout(r))) return false;
                 if (onlyMissingCheckout && (isPeriod || !isMissingCheckout(r))) return false;
@@ -1734,6 +1812,7 @@
             let izin = 0;
             let belum = 0;
             let belumPulang = 0;
+            let totalSlots = 0;
 
             if (isPeriod) {
                 rows.forEach(r => {
@@ -1741,10 +1820,12 @@
                     const t = Number(st.tepat || 0);
                     const l = Number(st.telat || 0);
                     const z = Number(st.izin || 0);
+                    const b = Number(st.belumHari || 0);
                     tepat += t;
                     telat += l;
                     izin += z;
-                    if (t + l + z === 0) belum += 1;
+                    belum += b;
+                    totalSlots += Number(st.totalDays || 0);
                 });
             } else {
                 tepat = rows.filter(r => r.statusCategory === 'TEPAT_WAKTU').length;
@@ -1755,17 +1836,19 @@
             }
 
             const hadirCount = tepat + telat;
-            const pct = total > 0 && !isPeriod ? Math.round((hadirCount / total) * 100) : 0;
+            const pct = isPeriod
+                ? (totalSlots > 0 ? Math.round((hadirCount / totalSlots) * 100) : 0)
+                : (total > 0 ? Math.round((hadirCount / total) * 100) : 0);
 
             document.getElementById('kpi-total-label').textContent = isPeriod ? 'Peserta Terpantau' : 'Terpantau';
             document.getElementById('kpi-total').textContent = total;
             document.getElementById('kpi-total-sub').textContent = isPeriod ? `Periode ${getPeriodSummaryLabel()}` : 'Sesuai filter aktif';
             document.getElementById('kpi-tepat').textContent = tepat;
-            document.getElementById('kpi-hadir-rate').textContent = isPeriod ? `${hadirCount} total hari hadir` : `${pct}% hadir (masuk)`;
+            document.getElementById('kpi-hadir-rate').textContent = isPeriod ? `${pct}% (${hadirCount}/${totalSlots} hari hadir)` : `${pct}% hadir (masuk)`;
             document.getElementById('kpi-telat').textContent = telat;
             document.getElementById('kpi-izin').textContent = izin;
             document.getElementById('kpi-belum').textContent = belum;
-            document.getElementById('kpi-belum-pulang').textContent = isPeriod ? 'Mode rekap periode' : `${belumPulang} belum absen pulang`;
+            document.getElementById('kpi-belum-pulang').textContent = isPeriod ? 'Akumulasi hari tanpa catatan' : `${belumPulang} belum absen pulang`;
             document.getElementById('table-subtitle').textContent = `${total} peserta • ${getPeriodSummaryLabel()}`;
         }
 
@@ -1872,6 +1955,7 @@
             if (!r) return;
             activeModalRecord = r;
 
+            const isPeriod = Boolean(r.isPeriodSummary);
             const m = r.periodStats || r.monthly || {};
             document.getElementById('modal-status-pill').textContent = r.statusRaw || r.statusCategory;
             document.getElementById('modal-nama').textContent = r.nama || '-';
@@ -1879,12 +1963,15 @@
             document.getElementById('modal-batch').textContent = extractBatch(r.nip, r.batch);
             document.getElementById('modal-peran').textContent = r.perananTugas || '-';
             document.getElementById('modal-wilayah').textContent = r.wilayah || '-';
+            document.getElementById('modal-m-hadir-lbl').textContent = isPeriod ? 'Hadir (Periode)' : 'Hadir (Bln)';
             document.getElementById('modal-m-hadir').textContent = m.hadirHari ?? 0;
             document.getElementById('modal-m-tepat').textContent = m.tepat ?? 0;
             document.getElementById('modal-m-telat').textContent = m.telat ?? 0;
             document.getElementById('modal-m-izin').textContent = m.izin ?? 0;
             document.getElementById('modal-no-hp').textContent = r.noHp || 'Tidak tercatat di Master_Peserta';
             document.getElementById('modal-wa-action').innerHTML = renderWaButtonHtml(r, false);
+            document.getElementById('modal-masuk-lbl').textContent = isPeriod ? 'Total Hadir' : 'Jam Masuk';
+            document.getElementById('modal-pulang-lbl').textContent = isPeriod ? 'Total Izin' : 'Jam Pulang';
             document.getElementById('modal-masuk').textContent = r.jamMasuk || '-';
             document.getElementById('modal-pulang').textContent = r.jamPulang || '-';
             document.getElementById('modal-catatan').textContent = r.catatan || 'Tidak ada catatan aktivitas atau izin.';
@@ -1903,7 +1990,7 @@
             const rawGps = String(r.gps || '').trim();
             const coordMatch = rawGps.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
 
-            if (coordMatch) {
+            if (coordMatch && !isPeriod) {
                 const lat = Number(coordMatch[1]);
                 const lng = Number(coordMatch[2]);
                 const validCoord = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
@@ -1930,26 +2017,26 @@
                 }
             } else {
                 gpsLinkBox.innerHTML = '';
-                gpsBox.textContent = rawGps || 'Belum terekam';
+                gpsBox.textContent = isPeriod ? 'Mode rekap periode (pilih mode Harian untuk peta titik GPS)' : (rawGps || 'Belum terekam');
             }
 
             const selfieBox = document.getElementById('modal-selfie-box');
             const driveId = extractDriveFileId(r.fotoUrl);
-            if (driveId) {
+            if (driveId && !isPeriod) {
                 const thumbUrl = `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w600`;
                 selfieBox.innerHTML = `
                     <a href="${escapeHtml(r.fotoUrl)}" target="_blank" rel="noopener noreferrer" class="block group">
                         <img src="${escapeHtml(thumbUrl)}" alt="Foto Selfie" class="w-full h-36 object-cover rounded-xl mb-1.5 border border-slate-200" onerror="this.style.display='none'">
                         <span class="text-sky-600 font-extrabold underline text-[11px]">Buka Ukuran Penuh →</span>
                     </a>`;
-            } else if (r.fotoUrl && r.fotoUrl.startsWith('http')) {
+            } else if (r.fotoUrl && r.fotoUrl.startsWith('http') && !isPeriod) {
                 selfieBox.innerHTML = `<a href="${escapeHtml(r.fotoUrl)}" target="_blank" rel="noopener noreferrer" class="text-sky-600 font-extrabold underline block py-4">Lihat Foto Selfie di Drive →</a>`;
             } else {
                 selfieBox.textContent = 'Tidak ada foto selfie';
             }
 
             const buktiBox = document.getElementById('modal-bukti-box');
-            if (r.buktiUrl && r.buktiUrl.startsWith('http')) {
+            if (r.buktiUrl && r.buktiUrl.startsWith('http') && !isPeriod) {
                 buktiBox.innerHTML = `<a href="${escapeHtml(r.buktiUrl)}" target="_blank" rel="noopener noreferrer" class="text-sky-600 font-extrabold underline block">Buka Dokumen / Bukti →</a>`;
             } else {
                 buktiBox.textContent = 'Tidak ada lampiran bukti';
@@ -2178,7 +2265,7 @@
                 ? [
                     'Periode', 'NIP', 'Nama Lengkap', 'Batch', 'Peranan Tugas',
                     'Wilayah', 'Unit Kerja', 'No HP', 'Hari Hadir', 'Tepat Waktu',
-                    'Terlambat', 'Izin', 'Ringkasan Status', 'Catatan'
+                    'Terlambat', 'Izin', 'Belum Tercatat (Hari)', 'Ringkasan Status', 'Rincian Harian'
                 ]
                 : [
                     'Tanggal', 'NIP', 'Nama Lengkap', 'Batch', 'Peranan Tugas',
@@ -2202,8 +2289,9 @@
                         st.tepat ?? 0,
                         st.telat ?? 0,
                         st.izin ?? 0,
+                        st.belumHari ?? 0,
                         r.statusRaw || '',
-                        r.catatan || ''
+                        String(r.catatan || '').replace(/\n/g, ' | ')
                     ]
                     : [
                         r.tanggal || getTodayIso(),
@@ -2232,7 +2320,7 @@
 
             const headerRowXml = `<Row>${headers.map(h => `<Cell ss:StyleID="HeaderCell"><Data ss:Type="String">${escapeHtml(h)}</Data></Cell>`).join('')}</Row>`;
             const colDefsXml = headers.map(h => {
-                const w = /nama|catatan|peranan|unit/i.test(h) ? 190 : (/nip|wilayah|status|periode|tanggal/i.test(h) ? 130 : 105);
+                const w = /nama|catatan|rincian|peranan|unit/i.test(h) ? 210 : (/nip|wilayah|status|periode|tanggal/i.test(h) ? 135 : 105);
                 return `<Column ss:AutoFitWidth="0" ss:Width="${w}"/>`;
             }).join('');
 
