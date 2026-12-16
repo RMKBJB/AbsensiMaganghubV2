@@ -80,7 +80,7 @@
             <div>
                 <span class="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-sky-100 text-sky-700">Akses Administrator</span>
                 <h2 class="text-lg font-black text-slate-900 mt-2">Masukkan PIN Admin</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Diperlukan untuk membuka data kehadiran & kontak peserta.</p>
+                <p class="text-xs text-slate-500 mt-0.5">PIN menentukan hak akses (Super Admin / Admin Wilayah).</p>
             </div>
             <div>
                 <input type="password" inputmode="numeric" id="admin-pin-input" required autocomplete="off" placeholder="Ketik PIN admin..." class="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
@@ -100,6 +100,7 @@
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <h1 class="text-sm sm:text-lg font-black text-slate-900 tracking-tight truncate">Admin Monitoring</h1>
                         <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">V2</span>
+                        <span id="admin-role-badge" class="hidden text-[10px] sm:text-[11px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-800">Role</span>
                         <span id="admin-data-source" class="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600">Terkunci</span>
                     </div>
                     <p class="text-[11px] sm:text-xs text-slate-500 truncate hidden sm:block">Pemantauan kehadiran peserta & pengumuman Smart Attendance Maganghub</p>
@@ -179,8 +180,10 @@
 
             <div id="advanced-filters-panel" class="hidden md:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t border-slate-200/70">
                 <div>
-                    <label for="filter-wilayah" class="block text-[11px] font-bold text-slate-600 mb-1">Wilayah</label>
-                    <select id="filter-wilayah" onchange="applyFilters()" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    <label for="filter-wilayah" class="block text-[11px] font-bold text-slate-600 mb-1">
+                        Wilayah <span id="wilayah-lock-label" class="hidden text-indigo-700 font-extrabold">(Terkunci)</span>
+                    </label>
+                    <select id="filter-wilayah" onchange="applyFilters()" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100 disabled:text-slate-600">
                         <option value="ALL">Semua Wilayah</option>
                     </select>
                 </div>
@@ -259,10 +262,10 @@
         </section>
 
         <!-- MAIN GRID: MONITORING + ANNOUNCEMENT PANEL -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-start">
+        <div id="main-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-start">
 
             <!-- PARTICIPANT MONITORING SECTION -->
-            <section id="panel-monitoring" class="glass-card rounded-2xl p-3.5 sm:p-5 lg:col-span-2">
+            <section id="panel-monitoring" class="glass-card rounded-2xl p-3.5 sm:p-5 lg:col-span-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
                     <div>
                         <h2 class="text-sm sm:text-base font-black text-slate-900">Daftar Kehadiran Peserta</h2>
@@ -339,11 +342,11 @@
                 </div>
             </section>
 
-            <!-- ANNOUNCEMENT PUBLISHER -->
-            <section id="panel-announcements" class="hidden lg:block glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+            <!-- ANNOUNCEMENT PUBLISHER (SUPER ADMIN ONLY) -->
+            <section id="panel-announcements" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-4">
                 <div>
                     <h2 class="text-sm sm:text-base font-black text-slate-900">Publikasi Pengumuman</h2>
-                    <p class="text-xs text-slate-500">Tersinkron otomatis ke aplikasi peserta (V2)</p>
+                    <p class="text-xs text-slate-500">Khusus Super Admin • Tersinkron otomatis ke aplikasi peserta (V2)</p>
                 </div>
 
                 <form id="announcement-form" onsubmit="handleAnnouncementSubmit(event)" class="space-y-3">
@@ -396,13 +399,13 @@
     </main>
 
     <!-- STICKY BOTTOM TAB BAR (HP & IPAD PORTRAIT < 1024px) -->
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-lg border-t border-slate-200 px-4 pt-2 bottom-nav-safe shadow-[0_-6px_20px_rgba(15,23,42,0.06)]">
-        <div class="max-w-md mx-auto grid grid-cols-2 gap-2">
+    <nav id="mobile-bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-lg border-t border-slate-200 px-4 pt-2 bottom-nav-safe shadow-[0_-6px_20px_rgba(15,23,42,0.06)]">
+        <div id="mobile-bottom-nav-grid" class="max-w-md mx-auto grid grid-cols-1 gap-2">
             <button type="button" id="nav-tab-monitoring" onclick="switchMobileView('monitoring')" class="py-2 px-3 rounded-xl bg-sky-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
                 <span>📋</span>
                 <span>Kehadiran</span>
             </button>
-            <button type="button" id="nav-tab-announcements" onclick="switchMobileView('announcements')" class="py-2 px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+            <button type="button" id="nav-tab-announcements" onclick="switchMobileView('announcements')" class="hidden py-2 px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold items-center justify-center gap-1.5 transition">
                 <span>📢</span>
                 <span>Pengumuman</span>
             </button>
@@ -539,6 +542,11 @@
         let autoSyncTimer = null;
         let activeMobileTab = 'monitoring';
         let adminPin = '';
+        let adminSession = {
+            role: 'SUPER_ADMIN',
+            allowedWilayah: 'ALL',
+            label: 'Super Admin'
+        };
         let idleLockTimer = null;
         let blurLockTimeout = null;
         let sortState = {
@@ -637,6 +645,86 @@
             }
         ];
 
+        function normalizeWilayahValue(val) {
+            return String(val || '').trim().toLowerCase();
+        }
+
+        function isWilayahRestricted() {
+            const allowed = String(adminSession.allowedWilayah || 'ALL').trim();
+            return Boolean(allowed && allowed.toUpperCase() !== 'ALL');
+        }
+
+        function isSuperAdmin() {
+            if (!adminPin) return false;
+            const roleUp = String(adminSession.role || '').trim().toUpperCase();
+            if (roleUp === 'SUPER_ADMIN') return true;
+            if (!roleUp && !isWilayahRestricted()) return true;
+            return false;
+        }
+
+        function applyRoleUiState() {
+            const roleBadge = document.getElementById('admin-role-badge');
+            const wilayahSelect = document.getElementById('filter-wilayah');
+            const wilayahLockLabel = document.getElementById('wilayah-lock-label');
+            const monPanel = document.getElementById('panel-monitoring');
+            const annPanel = document.getElementById('panel-announcements');
+            const navGrid = document.getElementById('mobile-bottom-nav-grid');
+            const btnAnnTab = document.getElementById('nav-tab-announcements');
+
+            if (!adminPin) {
+                roleBadge.classList.add('hidden');
+                wilayahSelect.disabled = false;
+                wilayahLockLabel.classList.add('hidden');
+                annPanel.classList.add('hidden');
+                annPanel.classList.remove('lg:block');
+                monPanel.classList.remove('lg:col-span-2');
+                monPanel.classList.add('lg:col-span-3');
+                btnAnnTab.classList.add('hidden');
+                btnAnnTab.classList.remove('flex');
+                navGrid.className = 'max-w-md mx-auto grid grid-cols-1 gap-2';
+                activeMobileTab = 'monitoring';
+                return;
+            }
+
+            const allowed = String(adminSession.allowedWilayah || 'ALL').trim();
+            const canPublish = isSuperAdmin();
+            const label = adminSession.label || (canPublish ? 'Super Admin' : `Admin ${allowed}`);
+
+            roleBadge.textContent = label;
+            roleBadge.classList.remove('hidden');
+
+            if (isWilayahRestricted()) {
+                wilayahSelect.disabled = true;
+                wilayahLockLabel.classList.remove('hidden');
+            } else {
+                wilayahSelect.disabled = false;
+                wilayahLockLabel.classList.add('hidden');
+            }
+
+            if (canPublish) {
+                annPanel.classList.add('lg:block');
+                monPanel.classList.remove('lg:col-span-3');
+                monPanel.classList.add('lg:col-span-2');
+                btnAnnTab.classList.remove('hidden');
+                btnAnnTab.classList.add('flex');
+                navGrid.className = 'max-w-md mx-auto grid grid-cols-2 gap-2';
+                if (activeMobileTab === 'announcements') {
+                    annPanel.classList.remove('hidden');
+                }
+            } else {
+                annPanel.classList.add('hidden');
+                annPanel.classList.remove('lg:block');
+                monPanel.classList.remove('lg:col-span-2');
+                monPanel.classList.add('lg:col-span-3');
+                btnAnnTab.classList.add('hidden');
+                btnAnnTab.classList.remove('flex');
+                navGrid.className = 'max-w-md mx-auto grid grid-cols-1 gap-2';
+                if (activeMobileTab === 'announcements') {
+                    switchMobileView('monitoring');
+                }
+            }
+        }
+
         // -------------------------------------------------------------------
         // SESSION SECURITY & AUTO-LOCK (15m Idle, Refresh, Sleep/Tab Hidden)
         // -------------------------------------------------------------------
@@ -655,6 +743,11 @@
 
             const wasUnlocked = Boolean(adminPin);
             adminPin = '';
+            adminSession = {
+                role: 'SUPER_ADMIN',
+                allowedWilayah: 'ALL',
+                label: 'Super Admin'
+            };
             clearAdminSessionStorage();
 
             if (autoSyncTimer) {
@@ -669,6 +762,8 @@
             closeDetailModal();
             allRecords = [];
             filteredRecords = [];
+            applyRoleUiState();
+            switchMobileView('monitoring');
             updateKpis([]);
             renderDataViews([]);
             renderAnnouncements([]);
@@ -697,12 +792,10 @@
             }, IDLE_TIMEOUT_MS);
         }
 
-        // 1. Pantau aktivitas user (15 menit idle)
         ['click', 'touchstart', 'keydown', 'scroll', 'input'].forEach(evt => {
             document.addEventListener(evt, resetIdleTimer, { passive: true });
         });
 
-        // 2. Kunci otomatis saat layar HP/laptop sleep, terkunci, atau pindah tab/aplikasi
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden' && adminPin) {
                 lockSession('Sesi dikunci otomatis karena layar/tab tidak aktif.', false);
@@ -756,6 +849,9 @@
         }
 
         function switchMobileView(tab) {
+            if (tab === 'announcements' && !isSuperAdmin()) {
+                tab = 'monitoring';
+            }
             activeMobileTab = tab;
             const monPanel = document.getElementById('panel-monitoring');
             const annPanel = document.getElementById('panel-announcements');
@@ -763,16 +859,16 @@
             const btnMon = document.getElementById('nav-tab-monitoring');
             const btnAnn = document.getElementById('nav-tab-announcements');
 
-            if (tab === 'announcements') {
+            if (tab === 'announcements' && isSuperAdmin()) {
                 monPanel.classList.add('hidden', 'lg:block');
                 filterSection.classList.add('hidden', 'lg:block');
                 annPanel.classList.remove('hidden');
                 btnAnn.className = 'py-2 px-3 rounded-xl bg-sky-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition';
                 btnMon.className = 'py-2 px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1.5 transition';
             } else {
-                annPanel.classList.add('hidden', 'lg:block');
+                annPanel.classList.add('hidden');
                 monPanel.classList.remove('hidden');
-                filterSection.classList.remove('hidden');
+                filterSection.classList.remove('hidden', 'lg:block');
                 btnMon.className = 'py-2 px-3 rounded-xl bg-sky-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition';
                 btnAnn.className = 'py-2 px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1.5 transition';
             }
@@ -1107,6 +1203,12 @@
             });
         }
 
+        function filterRecordsByAllowedWilayah(records) {
+            if (!isWilayahRestricted()) return records;
+            const target = normalizeWilayahValue(adminSession.allowedWilayah);
+            return records.filter(r => normalizeWilayahValue(r.wilayah) === target);
+        }
+
         async function loadAdminDashboard(notify = false) {
             if (!adminPin) {
                 openPinModal();
@@ -1134,7 +1236,17 @@
                 }
 
                 if (json && json.status === 'ok' && Array.isArray(json.records)) {
-                    allRecords = json.records.map(r => ({
+                    if (json.adminSession && typeof json.adminSession === 'object') {
+                        adminSession = {
+                            role: String(json.adminSession.role || 'SUPER_ADMIN').trim(),
+                            allowedWilayah: String(json.adminSession.allowedWilayah || 'ALL').trim() || 'ALL',
+                            label: String(json.adminSession.label || '').trim()
+                        };
+                    } else {
+                        adminSession = { role: 'SUPER_ADMIN', allowedWilayah: 'ALL', label: 'Super Admin' };
+                    }
+
+                    const mapped = json.records.map(r => ({
                         ...r,
                         noHp: r.noHp || r.no_hp || '',
                         wilayah: String(r.wilayah || '-').trim() || '-',
@@ -1143,7 +1255,10 @@
                         statusCategory: categorizeStatus(r.statusRaw || r.status),
                         monthly: r.monthly || { hadirHari: 0, tepat: 0, telat: 0, izin: 0 }
                     }));
-                    renderAnnouncements(Array.isArray(json.announcements) ? json.announcements : []);
+
+                    allRecords = filterRecordsByAllowedWilayah(mapped);
+                    applyRoleUiState();
+                    renderAnnouncements(isSuperAdmin() && Array.isArray(json.announcements) ? json.announcements : []);
                     badge.textContent = 'Live';
                     badge.className = 'text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-700';
                     populateFilterOptions();
@@ -1154,10 +1269,12 @@
                 }
                 throw new Error('Endpoint admin belum mengembalikan data live.');
             } catch (err) {
-                allRecords = SAMPLE_RECORDS.filter(r => r.tanggal === selectedDate).length
+                const baseSample = SAMPLE_RECORDS.filter(r => r.tanggal === selectedDate).length
                     ? SAMPLE_RECORDS.filter(r => r.tanggal === selectedDate)
                     : SAMPLE_RECORDS;
-                renderAnnouncements(SAMPLE_ANNOUNCEMENTS);
+                allRecords = filterRecordsByAllowedWilayah(baseSample);
+                applyRoleUiState();
+                renderAnnouncements(isSuperAdmin() ? SAMPLE_ANNOUNCEMENTS : []);
                 badge.textContent = 'Pratinjau';
                 badge.className = 'text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800';
                 populateFilterOptions();
@@ -1180,13 +1297,23 @@
             const currentPeran = peranSelect.value;
 
             const wilayahs = [...new Set(allRecords.map(r => r.wilayah).filter(w => w && w !== '-'))].sort();
+            if (isWilayahRestricted() && adminSession.allowedWilayah && !wilayahs.includes(adminSession.allowedWilayah)) {
+                wilayahs.unshift(adminSession.allowedWilayah);
+            }
+
             const units = [...new Set(allRecords.map(r => r.unit).filter(Boolean))].sort();
             const batches = [...new Set(allRecords.map(r => extractBatch(r.nip, r.batch)).filter(Boolean))].sort();
             const perans = [...new Set(allRecords.map(r => r.perananTugas).filter(p => p && p !== '-'))].sort();
 
-            wilayahSelect.innerHTML = '<option value="ALL">Semua Wilayah</option>' +
-                wilayahs.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
-            if ([...wilayahSelect.options].some(o => o.value === currentWilayah)) wilayahSelect.value = currentWilayah;
+            if (isWilayahRestricted()) {
+                const lockedVal = wilayahs[0] || adminSession.allowedWilayah;
+                wilayahSelect.innerHTML = `<option value="${escapeHtml(lockedVal)}">${escapeHtml(lockedVal)}</option>`;
+                wilayahSelect.value = lockedVal;
+            } else {
+                wilayahSelect.innerHTML = '<option value="ALL">Semua Wilayah</option>' +
+                    wilayahs.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
+                if ([...wilayahSelect.options].some(o => o.value === currentWilayah)) wilayahSelect.value = currentWilayah;
+            }
 
             unitSelect.innerHTML = '<option value="ALL">Semua Unit Kerja</option>' +
                 units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
@@ -1205,8 +1332,9 @@
         }
 
         function updateActiveFilterBadge() {
+            const wilayahActive = !isWilayahRestricted() && document.getElementById('filter-wilayah').value !== 'ALL';
             const count = [
-                document.getElementById('filter-wilayah').value !== 'ALL',
+                wilayahActive,
                 document.getElementById('filter-unit').value !== 'ALL',
                 document.getElementById('filter-batch').value !== 'ALL',
                 document.getElementById('filter-peran').value !== 'ALL',
@@ -1247,7 +1375,9 @@
         }
 
         function resetAllFilters() {
-            document.getElementById('filter-wilayah').value = 'ALL';
+            if (!isWilayahRestricted()) {
+                document.getElementById('filter-wilayah').value = 'ALL';
+            }
             document.getElementById('filter-unit').value = 'ALL';
             document.getElementById('filter-batch').value = 'ALL';
             document.getElementById('filter-peran').value = 'ALL';
@@ -1265,7 +1395,8 @@
         }
 
         function applyFilters() {
-            const wilayahVal = document.getElementById('filter-wilayah').value;
+            const wilayahSelect = document.getElementById('filter-wilayah');
+            const wilayahVal = isWilayahRestricted() ? adminSession.allowedWilayah : wilayahSelect.value;
             const unitVal = document.getElementById('filter-unit').value;
             const batchVal = document.getElementById('filter-batch').value;
             const peranVal = document.getElementById('filter-peran').value;
@@ -1273,7 +1404,12 @@
             const queryVal = document.getElementById('filter-search').value.trim().toLowerCase();
 
             const matched = allRecords.filter(r => {
-                if (wilayahVal !== 'ALL' && r.wilayah !== wilayahVal) return false;
+                if (isWilayahRestricted() && normalizeWilayahValue(r.wilayah) !== normalizeWilayahValue(adminSession.allowedWilayah)) {
+                    return false;
+                }
+                if (wilayahVal !== 'ALL' && normalizeWilayahValue(r.wilayah) !== normalizeWilayahValue(wilayahVal)) {
+                    return false;
+                }
                 if (unitVal !== 'ALL' && r.unit !== unitVal) return false;
                 if (batchVal !== 'ALL' && extractBatch(r.nip, r.batch) !== batchVal) return false;
                 if (peranVal !== 'ALL' && r.perananTugas !== peranVal) return false;
@@ -1540,6 +1676,7 @@
                         nip: activeModalRecord.nip,
                         nama: activeModalRecord.nama,
                         unit: activeModalRecord.unit,
+                        wilayah: activeModalRecord.wilayah,
                         statusBaru,
                         catatan
                     })
@@ -1547,6 +1684,10 @@
                 const json = JSON.parse(await res.text());
                 if (json.status === 'unauthorized') {
                     lockSession('PIN admin tidak valid.');
+                    return;
+                }
+                if (json.status === 'forbidden') {
+                    showToast(json.message || 'Anda tidak berhak mengubah data di luar wilayah kelolaan.', '⛔');
                     return;
                 }
                 if (json.status !== 'ok') throw new Error(json.message || 'Gagal menyimpan koreksi status.');
@@ -1565,6 +1706,10 @@
 
         function renderAnnouncements(list) {
             const container = document.getElementById('admin-ann-list');
+            if (!isSuperAdmin()) {
+                container.innerHTML = '<p class="text-xs text-slate-400">Publikasi pengumuman hanya tersedia untuk Super Admin.</p>';
+                return;
+            }
             if (!list || !list.length) {
                 container.innerHTML = '<p class="text-xs text-slate-400">Belum ada pengumuman aktif.</p>';
                 return;
@@ -1600,6 +1745,10 @@
                 openPinModal();
                 return;
             }
+            if (!isSuperAdmin()) {
+                showToast('Hanya Super Admin yang dapat mengubah status pengumuman.', '⛔');
+                return;
+            }
             try {
                 const res = await fetch(APPS_SCRIPT_URL, {
                     method: 'POST',
@@ -1616,6 +1765,10 @@
                     lockSession('PIN admin tidak valid.');
                     return;
                 }
+                if (json.status === 'forbidden') {
+                    showToast(json.message || 'Hanya Super Admin yang dapat mengubah status pengumuman.', '⛔');
+                    return;
+                }
                 if (json.status !== 'ok') throw new Error(json.message || 'Gagal mengubah status.');
                 showToast(`Status pengumuman diubah menjadi ${nextStatus}.`, '✅');
                 await loadAdminDashboard(false);
@@ -1629,6 +1782,10 @@
             if (isSubmittingAnnouncement) return;
             if (!adminPin) {
                 openPinModal();
+                return;
+            }
+            if (!isSuperAdmin()) {
+                showToast('Publikasi pengumuman hanya diizinkan untuk Super Admin.', '⛔');
                 return;
             }
 
@@ -1668,6 +1825,10 @@
                 const json = JSON.parse(text);
                 if (json.status === 'unauthorized') {
                     lockSession('PIN admin tidak valid.');
+                    return;
+                }
+                if (json.status === 'forbidden') {
+                    showToast(json.message || 'Publikasi pengumuman hanya diizinkan untuk Super Admin.', '⛔');
                     return;
                 }
                 if (json.status !== 'ok') throw new Error(json.message || 'Gagal menerbitkan pengumuman.');
@@ -1730,6 +1891,7 @@
         function initPinGateOnEntry() {
             adminPin = '';
             clearAdminSessionStorage();
+            applyRoleUiState();
             const dateInput = document.getElementById('filter-date');
             if (dateInput) dateInput.value = getTodayIso();
             openPinModal();
