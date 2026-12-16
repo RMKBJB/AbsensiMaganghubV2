@@ -494,7 +494,10 @@
             <!-- AREA JAM & LOKASI BORDERLESS -->
             <div class="flex justify-between items-center pt-2 px-1">
                 <div>
-                    <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider" id="current-date">Memuat...</p>
+                    <div class="flex items-center gap-1.5">
+                        <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider" id="current-date">Memuat...</p>
+                        <span id="timezone-badge" class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-800">WIB</span>
+                    </div>
                     <p class="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight tabular-nums leading-none mt-0.5" id="current-time">--:--:--</p>
                 </div>
                 
@@ -588,7 +591,7 @@
     ];
 
     // ==========================================
-    // HELPER DOM, STORAGE, ANGKA & NIP
+    // HELPER DOM, STORAGE, ANGKA, NIP & ZONA WAKTU
     // ==========================================
     function byId(id) {
         return document.getElementById(id);
@@ -623,6 +626,73 @@
         return String(num).padStart(2, '0');
     }
 
+    /**
+     * Membaca zona waktu (WIB / WITA / WIT) otomatis dari HP / browser peserta.
+     */
+    function getParticipantLocalTimeContext(baseDate) {
+        const now = (baseDate instanceof Date && Number.isFinite(baseDate.getTime())) ? baseDate : new Date();
+        let detectedIana = 'Asia/Jakarta';
+        try {
+            detectedIana = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta';
+        } catch (_) {}
+
+        const jsOffset = now.getTimezoneOffset(); // WIB = -420, WITA = -480, WIT = -540
+
+        let tzLabel = 'WIB';
+        let resolvedIana = detectedIana;
+        let offsetMinutes = 420;
+
+        if (jsOffset === -540 || /jayapura/i.test(detectedIana)) {
+            tzLabel = 'WIT';
+            resolvedIana = 'Asia/Jayapura';
+            offsetMinutes = 540;
+        } else if (jsOffset === -480 || /makassar|bali|denpasar|pontianak|banjarmasin|balikpapan|samarinda|manado|palu|kendari|kupang|mataram/i.test(detectedIana)) {
+            tzLabel = 'WITA';
+            resolvedIana = 'Asia/Makassar';
+            offsetMinutes = 480;
+        } else {
+            tzLabel = 'WIB';
+            resolvedIana = 'Asia/Jakarta';
+            offsetMinutes = 420;
+        }
+
+        let dateIso = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+        let timeHms = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+
+        try {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: resolvedIana,
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false
+            }).formatToParts(now);
+
+            const map = {};
+            parts.forEach(p => {
+                if (p.type !== 'literal') map[p.type] = p.value;
+            });
+            if (map.year && map.month && map.day) {
+                dateIso = `${map.year}-${map.month}-${map.day}`;
+            }
+            if (map.hour && map.minute && map.second) {
+                timeHms = `${map.hour}:${map.minute}:${map.second}`;
+            }
+        } catch (_) {}
+
+        return {
+            tanggal: dateIso,
+            jam: timeHms,
+            tzLabel,
+            tzName: resolvedIana,
+            tzOffsetMinutes: offsetMinutes,
+            jsTimezoneOffset: jsOffset
+        };
+    }
+
     function formatClockHhMm(msValue) {
         const parsed = Number(msValue);
         if (!Number.isFinite(parsed) || parsed <= 0) return '-';
@@ -632,8 +702,8 @@
     }
 
     function formatClockHhMmSs(dateObj) {
-        const d = (dateObj instanceof Date && Number.isFinite(dateObj.getTime())) ? dateObj : new Date();
-        return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+        const ctx = getParticipantLocalTimeContext(dateObj);
+        return ctx.jam;
     }
 
     function formatNipDigits(rawValue) {
@@ -983,12 +1053,13 @@
         const fullNip = ensureFullNipWithPrefix(nip);
         if (!fullNip) return;
 
-        const todayKey = new Date().toDateString();
+        const tzCtx = getParticipantLocalTimeContext(new Date());
+        const todayKey = tzCtx.tanggal;
         let announcementsToRender = DEFAULT_ANNOUNCEMENTS;
         lastAnnouncementFetchMs = Date.now();
 
         try {
-            const data = await fetchJsonSafe(`${APPS_SCRIPT_URL}?action=initSession&nip=${encodeURIComponent(fullNip)}&_t=${Date.now()}`);
+            const data = await fetchJsonSafe(`${APPS_SCRIPT_URL}?action=initSession&nip=${encodeURIComponent(fullNip)}&tanggal=${encodeURIComponent(tzCtx.tanggal)}&tzLabel=${encodeURIComponent(tzCtx.tzLabel)}&tzName=${encodeURIComponent(tzCtx.tzName)}&_t=${Date.now()}`);
             if (data.status === 'ok') {
                 if (data.todayStatus && typeof data.todayStatus === 'object') {
                     safeSetStorage('attendance_date_key', todayKey);
@@ -1407,8 +1478,8 @@
     }
 
     function buildLocalPreviewRekap(periode) {
-        const now = new Date();
-        const currentPeriode = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+        const tzCtx = getParticipantLocalTimeContext(new Date());
+        const currentPeriode = tzCtx.tanggal.slice(0, 7);
         const logs = [];
         let tepatWaktuCount = 0;
         let terlambatCount = 0;
@@ -1421,7 +1492,7 @@
             const waktuIzinPagi = safeGetStorage('waktu_izin_pagi');
 
             if (waktuMasuk || waktuPulang || statusIzin || izinPagiNote || waktuIzinPagi) {
-                const tglStr = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+                const tglStr = new Date().toLocaleDateString('id-ID', { timeZone: tzCtx.tzName, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
                 const effectiveMasukRaw = waktuIzinPagi || waktuMasuk;
                 const masukMs = effectiveMasukRaw ? parseInt(effectiveMasukRaw, 10) : NaN;
                 const masukDate = Number.isFinite(masukMs) ? new Date(masukMs) : null;
@@ -1439,8 +1510,9 @@
                     statusType = 'IZIN_PARSIAL';
                     if (masukDate) terlambatCount = 1;
                 } else if (masukDate) {
-                    const totalSeconds = masukDate.getHours() * 3600 + masukDate.getMinutes() * 60 + masukDate.getSeconds();
-                    if (totalSeconds <= (8 * 3600 + 60)) {
+                    const mCtx = getParticipantLocalTimeContext(masukDate);
+                    const hm = mCtx.jam.slice(0, 5);
+                    if (hm <= '08:01') {
                         statusLabel = 'Tepat Waktu';
                         statusType = 'HADIR';
                         tepatWaktuCount = 1;
@@ -1452,12 +1524,12 @@
                 }
 
                 logs.push({
-                    tanggal: `${tglStr} (Hari Ini)`,
+                    tanggal: `${tglStr} (Hari Ini • ${tzCtx.tzLabel})`,
                     jamMasuk: jamM,
                     jamPulang: jamP,
                     statusLabel: statusLabel,
                     statusType: statusType,
-                    catatan: statusIzin || izinPagiNote || 'Tercatat dari sesi perangkat hari ini.'
+                    catatan: statusIzin || izinPagiNote || `Tercatat dari sesi perangkat hari ini (${tzCtx.tzLabel}).`
                 });
             }
         }
@@ -1579,18 +1651,21 @@
 
     function updateClockAndUI() {
         const now = new Date();
+        const tzCtx = getParticipantLocalTimeContext(now);
         const timeEl = byId('current-time');
         const dateEl = byId('current-date');
-        if (timeEl) timeEl.textContent = formatClockHhMmSs(now);
-        if (dateEl) dateEl.textContent = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+        if (timeEl) timeEl.textContent = tzCtx.jam;
+        if (dateEl) dateEl.textContent = now.toLocaleDateString('id-ID', { timeZone: tzCtx.tzName, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+        setText('timezone-badge', tzCtx.tzLabel);
 
         updateTimeIllustration(now);
 
-        const totalMinutes = now.getHours() * 60 + now.getMinutes();
+        const [hhStr, mmStr] = tzCtx.jam.split(':');
+        const totalMinutes = (Number(hhStr) || 0) * 60 + (Number(mmStr) || 0);
         const isLockedWindow = totalMinutes < 360; // 00:00 - 05:59
         const isPagiWindow = totalMinutes >= 360 && totalMinutes <= 719; // 06:00 - 11:59
 
-        const todayKey = now.toDateString();
+        const todayKey = tzCtx.tanggal;
         const savedDateKey = safeGetStorage('attendance_date_key');
 
         if (savedDateKey !== todayKey) {
@@ -2114,21 +2189,41 @@
 
             const nowObj = new Date();
             const nowMs = nowObj.getTime();
-            const jamLengkapStr = formatClockHhMmSs(nowObj);
-            const jamMenitStr = `${pad2(nowObj.getHours())}:${pad2(nowObj.getMinutes())}`;
+            const tzCtx = getParticipantLocalTimeContext(nowObj);
+            const jamLengkapStr = tzCtx.jam;
+            const jamMenitStr = tzCtx.jam.slice(0, 5);
             const fullNip = ensureFullNipWithPrefix(safeGetStorage('nomor_magang'));
+            const tipeAbsenMap = {
+                'PAGI': 'MASUK',
+                'IZIN_PAGI': 'MASUK',
+                'PULANG': 'PULANG',
+                'IZIN_PULANG_CEPAT': 'PULANG',
+                'IZIN': 'IZIN'
+            };
             
             let payload = {
                 nama_peserta: safeGetStorage('nama_peserta'),
                 nomor_magang: fullNip,
+                nip: fullNip,
+                nama: safeGetStorage('nama_peserta'),
                 unit_kerja: safeGetStorage('unit_kerja'),
-                waktu: nowObj.toLocaleString('id-ID'),
+                unit: safeGetStorage('unit_kerja'),
+                tanggal: tzCtx.tanggal,
+                jam: jamLengkapStr,
+                tzLabel: tzCtx.tzLabel,
+                tzName: tzCtx.tzName,
+                tzOffsetMinutes: tzCtx.tzOffsetMinutes,
+                jsTimezoneOffset: tzCtx.jsTimezoneOffset,
+                tipeAbsen: tipeAbsenMap[jenis] || 'MASUK',
+                waktu: `${nowObj.toLocaleString('id-ID', { timeZone: tzCtx.tzName })} ${tzCtx.tzLabel}`,
                 waktu_ms: nowMs,
                 jam_masuk: (jenis === 'PAGI' || jenis === 'IZIN_PAGI') ? jamLengkapStr : null,
                 jenis: jenis,
                 kategori_izin: kategoriIzin || null,
                 lokasi: userLocation,
+                gps: `${userLocation.lat}, ${userLocation.lng}`,
                 catatan_aktivitas: catatan || null,
+                catatan: catatan || null,
                 foto_base64: fotoBase64 || null,
                 file_bukti_nama: fileBukti ? fileBukti.name : null,
                 file_bukti_base64: null,
@@ -2149,20 +2244,20 @@
                         throw new Error(serverRes.message || 'Server menolak penyimpanan absensi.');
                     }
 
-                    safeSetStorage('attendance_date_key', nowObj.toDateString());
+                    safeSetStorage('attendance_date_key', tzCtx.tanggal);
 
                     if (jenis === 'PAGI') {
                         safeSetStorage('waktu_masuk', nowMs.toString());
                         const notePagi = safeGetStorage('izin_pagi_note');
-                        showToast(notePagi ? `Absen Datang (Izin Terlambat) jam ${jamMenitStr} tercatat!` : `Absen Datang jam ${jamMenitStr} berhasil dicatat!`);
+                        showToast(notePagi ? `Absen Datang (Izin Terlambat) ${jamMenitStr} ${tzCtx.tzLabel} tercatat!` : `Absen Datang ${jamMenitStr} ${tzCtx.tzLabel} berhasil dicatat!`);
                     } else if (jenis === 'PULANG') {
                         safeSetStorage('waktu_pulang', nowMs.toString());
 
                         const masukStored = safeGetStorage('waktu_masuk') || safeGetStorage('waktu_izin_pagi');
                         if (masukStored) {
-                            const mDate = new Date(parseInt(masukStored, 10));
-                            const totalSec = mDate.getHours() * 3600 + mDate.getMinutes() * 60 + mDate.getSeconds();
-                            if (totalSec <= (8 * 3600 + 60) && !safeGetStorage('izin_pagi_note')) {
+                            const mCtx = getParticipantLocalTimeContext(new Date(parseInt(masukStored, 10)));
+                            const masukHm = mCtx.jam.slice(0, 5);
+                            if (masukHm <= '08:01' && !safeGetStorage('izin_pagi_note')) {
                                 const prevStreak = parseInt(safeGetStorage('streak_disiplin') || '0', 10);
                                 const nextStreak = prevStreak + 1;
                                 safeSetStorage('streak_disiplin', String(nextStreak));
@@ -2190,7 +2285,7 @@
                         safeSetStorage('waktu_izin_pagi', nowMs.toString());
                         safeSetStorage('waktu_masuk', nowMs.toString());
                         safeSetStorage('izin_pagi_note', kategoriIzin || 'Izin Datang Terlambat');
-                        showToast(`Izin Datang Terlambat & jam masuk ${jamMenitStr} tercatat!`, "🌅");
+                        showToast(`Izin Datang Terlambat & jam masuk ${jamMenitStr} ${tzCtx.tzLabel} tercatat!`, "🌅");
                     } else if (jenis === 'IZIN_PULANG_CEPAT') {
                         safeSetStorage('waktu_pulang', nowMs.toString());
                         showToast("Izin Pulang Lebih Cepat tercatat. Hati-hati di jalan!", "🏃");
@@ -2204,7 +2299,6 @@
                     if (isIzinType) closeIzinModal();
                     updateClockAndUI();
 
-                    // Sinkronkan ulang dari server agar waktuMasukMs & riwayat pasti selaras dengan Log_Absensi
                     if (fullNip) {
                         sinkronkanSesiServer(fullNip);
                     }
