@@ -391,11 +391,13 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
                         <div>
                             <label for="ann-tipe" class="block text-[11px] font-bold text-slate-600 mb-1">Tipe Info</label>
-                            <select id="ann-tipe" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                            <select id="ann-tipe" onchange="toggleCustomAnnType()" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
                                 <option value="INFO">INFO</option>
                                 <option value="PENTING">PENTING</option>
                                 <option value="URGENT">URGENT</option>
+                                <option value="CUSTOM">Lainnya (Free Text)...</option>
                             </select>
+                            <input type="text" id="ann-tipe-custom" maxlength="30" placeholder="Ketik tipe info, mis. REKRUTMEN / NEWS" class="hidden mt-2 w-full rounded-xl border border-sky-300 bg-sky-50/40 px-3 py-2 text-xs font-bold uppercase text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
                         </div>
 
                         <div>
@@ -683,6 +685,20 @@
                 status: 'AKTIF'
             }
         ];
+
+        function toggleCustomAnnType() {
+            const sel = document.getElementById('ann-tipe');
+            const customInput = document.getElementById('ann-tipe-custom');
+            if (!sel || !customInput) return;
+            const isCustom = sel.value === 'CUSTOM';
+            customInput.classList.toggle('hidden', !isCustom);
+            customInput.required = isCustom;
+            if (isCustom) {
+                customInput.focus();
+            } else {
+                customInput.value = '';
+            }
+        }
 
         function getMonitoringMode() {
             const el = document.getElementById('filter-mode');
@@ -2198,14 +2214,19 @@
                 return;
             }
 
-            const tipe = document.getElementById('ann-tipe').value;
+            const selectedType = document.getElementById('ann-tipe').value;
+            const customType = document.getElementById('ann-tipe-custom').value.trim().toUpperCase();
+            const tipe = selectedType === 'CUSTOM' ? customType : selectedType;
             const targetUnit = document.getElementById('ann-target-unit').value;
             const judul = document.getElementById('ann-judul').value.trim();
             const isi = document.getElementById('ann-isi').value.trim();
             const link = document.getElementById('ann-link').value.trim();
 
-            if (!judul || !isi) {
-                showToast('Judul dan isi pengumuman wajib diisi.', '⚠️');
+            if (!tipe || !judul || !isi) {
+                showToast('Tipe info, judul, dan isi pengumuman wajib diisi.', '⚠️');
+                if (selectedType === 'CUSTOM' && !customType) {
+                    document.getElementById('ann-tipe-custom').focus();
+                }
                 return;
             }
 
@@ -2243,6 +2264,7 @@
                 if (json.status !== 'ok') throw new Error(json.message || 'Gagal menerbitkan pengumuman.');
 
                 document.getElementById('announcement-form').reset();
+                toggleCustomAnnType();
                 showToast('Pengumuman berhasil diterbitkan.', '📢');
                 await loadAdminDashboard(false);
             } catch (err) {
@@ -2393,6 +2415,7 @@
             clearAdminSessionStorage();
             initPeriodInputs();
             updateModeInputsVisibility();
+            toggleCustomAnnType();
             applyRoleUiState();
             openPinModal();
         }
