@@ -158,7 +158,6 @@
 
         <!-- FILTER BAR -->
         <section id="section-filters" class="glass-card rounded-2xl p-3.5 sm:p-4 space-y-3">
-            <!-- Baris 1: Mode Pantauan + Periode (Harian / Range / Monthly) + Pencarian -->
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                 <div class="sm:col-span-3">
                     <label for="filter-mode" class="block text-[11px] font-bold text-slate-600 mb-1">Mode Pemantauan</label>
@@ -169,13 +168,11 @@
                     </select>
                 </div>
 
-                <!-- Input Tanggal Harian -->
                 <div id="period-daily-box" class="sm:col-span-3">
                     <label for="filter-date" class="block text-[11px] font-bold text-slate-600 mb-1">Tanggal Pantauan</label>
                     <input type="date" id="filter-date" onchange="loadAdminDashboard(false)" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
                 </div>
 
-                <!-- Input Range Tanggal -->
                 <div id="period-range-box" class="hidden sm:col-span-4 grid grid-cols-2 gap-2">
                     <div>
                         <label for="filter-date-start" class="block text-[11px] font-bold text-slate-600 mb-1">Dari Tanggal</label>
@@ -187,7 +184,6 @@
                     </div>
                 </div>
 
-                <!-- Input Bulan (Monthly) -->
                 <div id="period-month-box" class="hidden sm:col-span-3">
                     <label for="filter-month" class="block text-[11px] font-bold text-slate-600 mb-1">Bulan Pantauan</label>
                     <input type="month" id="filter-month" onchange="handleRangeOrMonthChange()" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
@@ -208,7 +204,6 @@
                 </div>
             </div>
 
-            <!-- Baris 2: Filter Wilayah, Unit Kerja, Individu/Peserta, Batch, Peranan, Status -->
             <div id="advanced-filters-panel" class="hidden md:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-200/70">
                 <div>
                     <label for="filter-wilayah" class="block text-[11px] font-bold text-slate-600 mb-1">
@@ -270,7 +265,6 @@
                 </div>
             </div>
 
-            <!-- Quick Chips -->
             <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
                 <button type="button" id="chip-followup" onclick="toggleFollowUpFilter()" class="shrink-0 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50/90 hover:bg-rose-100 text-rose-700 text-[11px] font-extrabold transition">
                     🚨 Perlu Tindak Lanjut
@@ -289,7 +283,6 @@
                 </button>
             </div>
 
-            <!-- PANEL RINGKASAN KEPATUHAN PER UNIT / WILAYAH -->
             <div id="unit-summary-panel" class="hidden pt-3 border-t border-slate-200/80 space-y-2">
                 <div class="flex items-center justify-between">
                     <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">Ringkasan per Unit Kerja & Wilayah (Tap Unit untuk Filter)</p>
@@ -299,10 +292,8 @@
             </div>
         </section>
 
-        <!-- MAIN GRID: MONITORING + ANNOUNCEMENT PANEL -->
+        <!-- MAIN GRID -->
         <div id="main-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-start">
-
-            <!-- PARTICIPANT MONITORING SECTION -->
             <section id="panel-monitoring" class="glass-card rounded-2xl p-3.5 sm:p-5 lg:col-span-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
                     <div>
@@ -314,12 +305,10 @@
                     </button>
                 </div>
 
-                <!-- MOBILE CARD LIST (< 768px) -->
                 <div id="admin-mobile-cards" class="md:hidden space-y-2.5">
                     <div class="py-8 text-center text-xs text-slate-500 font-medium">Masukkan PIN admin untuk memuat data...</div>
                 </div>
 
-                <!-- IPAD & DESKTOP TABLE (>= 768px) -->
                 <div class="hidden md:block overflow-x-auto rounded-xl border border-slate-200/70 bg-white">
                     <table class="w-full text-left border-collapse">
                         <thead>
@@ -380,7 +369,6 @@
                 </div>
             </section>
 
-            <!-- ANNOUNCEMENT PUBLISHER (SUPER ADMIN ONLY) -->
             <section id="panel-announcements" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-4">
                 <div>
                     <h2 class="text-sm sm:text-base font-black text-slate-900">Publikasi Pengumuman</h2>
@@ -438,7 +426,7 @@
         </div>
     </main>
 
-    <!-- STICKY BOTTOM TAB BAR (HP & IPAD PORTRAIT < 1024px) -->
+    <!-- STICKY BOTTOM TAB BAR -->
     <nav id="mobile-bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-lg border-t border-slate-200 px-4 pt-2 bottom-nav-safe shadow-[0_-6px_20px_rgba(15,23,42,0.06)]">
         <div id="mobile-bottom-nav-grid" class="max-w-md mx-auto grid grid-cols-1 gap-2">
             <button type="button" id="nav-tab-monitoring" onclick="switchMobileView('monitoring')" class="py-2 px-3 rounded-xl bg-sky-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
@@ -508,7 +496,6 @@
                 <div id="modal-wa-action"></div>
             </div>
 
-            <!-- KOREKSI / INPUT MANUAL STATUS KEHADIRAN -->
             <form onsubmit="handleManualStatusUpdate(event)" class="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between">
                     <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">✏️ Koreksi / Catat Status Manual</span>
@@ -568,11 +555,11 @@
 
     <script>
         const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz0hG6fAhTjdvql130keRLgYTGiHoHGe3b2MC9FXEdNEp_Pj1ZGShCjiJevFnywDxRAaw/exec';
-        const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 menit idle (tidak mengunci saat pindah tab/aplikasi lain)
+        const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
         const MAX_PERIOD_DAYS = 31;
 
         let allRecords = [];
-        let periodSnapshotsByDate = {}; // { 'YYYY-MM-DD': [mappedRecords...] }
+        let periodSnapshotsByDate = {};
         let filteredRecords = [];
         let activeModalRecord = null;
         let isSubmittingAnnouncement = false;
@@ -594,6 +581,27 @@
             column: null,
             direction: 'asc'
         };
+
+        function normalizeTimeDisplay(val) {
+            const raw = String(val ?? '').trim();
+            if (!raw || raw === '-') return '-';
+            const isoMatch = raw.match(/T(\d{2}:\d{2}:\d{2})/);
+            if (isoMatch) return isoMatch[1];
+            const hmMatch = raw.match(/\b(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\b/);
+            if (hmMatch) {
+                const hh = String(hmMatch[1]).padStart(2, '0');
+                const mm = hmMatch[2];
+                const ss = hmMatch[3] ? `:${hmMatch[3]}` : '';
+                return `${hh}:${mm}${ss}`;
+            }
+            return raw;
+        }
+
+        function formatRecordTime(record, field, fallback = '-') {
+            if (!record) return fallback;
+            if (record.isPeriodSummary) return String(record[field] || fallback);
+            return normalizeTimeDisplay(record[field]);
+        }
 
         const SAMPLE_RECORDS = [
             {
@@ -852,9 +860,6 @@
             }
         }
 
-        // -------------------------------------------------------------------
-        // SESSION SECURITY (15m IDLE TIMEOUT; NO INSTANT LOCK ON TAB SWITCH)
-        // -------------------------------------------------------------------
         function clearAdminSessionStorage() {
             try {
                 sessionStorage.removeItem('maganghub_admin_pin');
@@ -932,9 +937,9 @@
         }
 
         function isMissingCheckout(record) {
-            const hasCheckin = Boolean(record.jamMasuk && record.jamMasuk !== '-');
-            const noCheckout = !record.jamPulang || record.jamPulang === '-';
-            return hasCheckin && noCheckout;
+            const masuk = formatRecordTime(record, 'jamMasuk', '-');
+            const pulang = formatRecordTime(record, 'jamPulang', '-');
+            return Boolean(masuk && masuk !== '-') && (!pulang || pulang === '-');
         }
 
         function showToast(msg, icon = 'ℹ️') {
@@ -1159,8 +1164,8 @@
             const peran = String(record.perananTugas || '-').trim();
             const tanggal = String(record.tanggal || getPeriodSummaryLabel()).trim();
             const statusLabel = String(record.statusRaw || 'BELUM TERCATAT').trim();
-            const masuk = String(record.jamMasuk || '-').trim();
-            const pulang = String(record.jamPulang || '-').trim();
+            const masuk = formatRecordTime(record, 'jamMasuk', '-');
+            const pulang = formatRecordTime(record, 'jamPulang', '-');
 
             let situasi = `Status kehadiran Anda saat ini tercatat *${statusLabel}* (Masuk: ${masuk}, Pulang: ${pulang}). Mohon konfirmasinya ya.`;
             if (record.statusCategory === 'BELUM_HADIR') {
@@ -1243,7 +1248,7 @@
         }
 
         function parseTimeToSeconds(timeStr) {
-            const clean = String(timeStr || '').trim().replace(/\./g, ':');
+            const clean = normalizeTimeDisplay(timeStr);
             if (!clean || clean === '-') return null;
             const parts = clean.split(':').map(Number);
             if (parts.length < 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) return null;
@@ -1351,6 +1356,8 @@
                 wilayah: String(r.wilayah || '-').trim() || '-',
                 batch: extractBatch(r.nip, r.batch || r.angkatan || ''),
                 perananTugas: String(r.perananTugas || r.peranan_tugas || r.peran || '-').trim() || '-',
+                jamMasuk: normalizeTimeDisplay(r.jamMasuk ?? r.jam_masuk ?? '-'),
+                jamPulang: normalizeTimeDisplay(r.jamPulang ?? r.jam_pulang ?? '-'),
                 statusCategory: categorizeStatus(r.statusRaw || r.status),
                 monthly: r.monthly || { hadirHari: 0, tepat: 0, telat: 0, izin: 0 }
             }));
@@ -1379,7 +1386,7 @@
                 const dates = [];
                 for (let d = 1; d <= lastDayOfMonth; d++) {
                     const iso = `${yearStr}-${monthStr}-${String(d).padStart(2, '0')}`;
-                    if (iso > today) break; // Jangan tarik tanggal masa depan
+                    if (iso > today) break;
                     dates.push(iso);
                 }
                 return dates.length ? dates : [`${mIso}-01`];
@@ -1412,7 +1419,6 @@
             badge.textContent = `Sync ${dates.length} hari...`;
 
             try {
-                // Ambil secara bertahap (batch 5 request paralel agar cepat & stabil di Apps Script)
                 const nextMap = {};
                 const chunkSize = 5;
                 for (let i = 0; i < dates.length; i += chunkSize) {
@@ -1425,7 +1431,6 @@
 
                 periodSnapshotsByDate = nextMap;
 
-                // Pastikan allRecords terisi dari snapshot terbaru jika belum ada
                 const latestDateWithRows = [...dates].reverse().find(d => (nextMap[d] || []).length > 0);
                 if (latestDateWithRows && !allRecords.length) {
                     allRecords = nextMap[latestDateWithRows];
@@ -1505,7 +1510,7 @@
                 const baseSample = SAMPLE_RECORDS.filter(r => r.tanggal === selectedDate).length
                     ? SAMPLE_RECORDS.filter(r => r.tanggal === selectedDate)
                     : SAMPLE_RECORDS;
-                allRecords = filterRecordsByAllowedWilayah(baseSample);
+                allRecords = filterRecordsByAllowedWilayah(mapDashboardRecords(baseSample));
                 applyRoleUiState();
                 renderAnnouncements(isSuperAdmin() ? SAMPLE_ANNOUNCEMENTS : []);
                 badge.textContent = 'Pratinjau';
@@ -1634,10 +1639,14 @@
                         dailyBreakdown.push(`${d}: BELUM TERCATAT`);
                     } else if (dayRec.statusCategory === 'TEPAT_WAKTU') {
                         tepat += 1;
-                        dailyBreakdown.push(`${d}: ${dayRec.statusRaw} (${dayRec.jamMasuk || '-'} - ${dayRec.jamPulang || '-'})`);
+                        const m = formatRecordTime(dayRec, 'jamMasuk', '-');
+                        const pl = formatRecordTime(dayRec, 'jamPulang', '-');
+                        dailyBreakdown.push(`${d}: ${dayRec.statusRaw} (${m} - ${pl})`);
                     } else if (dayRec.statusCategory === 'TERLAMBAT') {
                         telat += 1;
-                        dailyBreakdown.push(`${d}: ${dayRec.statusRaw} (${dayRec.jamMasuk || '-'} - ${dayRec.jamPulang || '-'})`);
+                        const m = formatRecordTime(dayRec, 'jamMasuk', '-');
+                        const pl = formatRecordTime(dayRec, 'jamPulang', '-');
+                        dailyBreakdown.push(`${d}: ${dayRec.statusRaw} (${m} - ${pl})`);
                     } else if (dayRec.statusCategory === 'IZIN') {
                         izin += 1;
                         dailyBreakdown.push(`${d}: ${dayRec.statusRaw}${dayRec.catatan ? ` — ${dayRec.catatan}` : ''}`);
@@ -1833,14 +1842,10 @@
             if (isPeriod) {
                 rows.forEach(r => {
                     const st = r.periodStats || {};
-                    const t = Number(st.tepat || 0);
-                    const l = Number(st.telat || 0);
-                    const z = Number(st.izin || 0);
-                    const b = Number(st.belumHari || 0);
-                    tepat += t;
-                    telat += l;
-                    izin += z;
-                    belum += b;
+                    tepat += Number(st.tepat || 0);
+                    telat += Number(st.telat || 0);
+                    izin += Number(st.izin || 0);
+                    belum += Number(st.belumHari || 0);
                     totalSlots += Number(st.totalDays || 0);
                 });
             } else {
@@ -1898,6 +1903,8 @@
                 const peranLabel = r.perananTugas || '-';
                 const hasGps = String(r.gps || '').includes(',');
                 const missingOut = !isPeriod && isMissingCheckout(r);
+                const masukDisplay = formatRecordTime(r, 'jamMasuk', '-');
+                const pulangDisplay = formatRecordTime(r, 'jamPulang', '-');
 
                 return `
                     <article onclick="openDetailModal(${idx})" class="bg-white/95 active:bg-sky-50/80 border border-slate-200/80 rounded-2xl p-3.5 shadow-sm space-y-2.5 cursor-pointer transition">
@@ -1921,11 +1928,11 @@
                             <div class="flex items-center gap-3 text-[11px]">
                                 <div>
                                     <span class="text-slate-400 font-semibold">${isPeriod ? 'Hadir:' : 'Masuk:'}</span>
-                                    <span class="font-extrabold text-slate-800 tabular-nums">${escapeHtml(r.jamMasuk || '-')}</span>
+                                    <span class="font-extrabold text-slate-800 tabular-nums">${escapeHtml(masukDisplay)}</span>
                                 </div>
                                 <div>
                                     <span class="text-slate-400 font-semibold">${isPeriod ? 'Izin:' : 'Pulang:'}</span>
-                                    <span class="font-extrabold text-slate-800 tabular-nums">${escapeHtml(r.jamPulang || '-')}</span>
+                                    <span class="font-extrabold text-slate-800 tabular-nums">${escapeHtml(pulangDisplay)}</span>
                                 </div>
                                 ${hasGps && !isPeriod ? `<span class="text-sky-600 font-bold" title="Ada titik GPS">📍</span>` : ''}
                             </div>
@@ -1939,6 +1946,8 @@
                 const batchLabel = extractBatch(r.nip, r.batch);
                 const peranLabel = r.perananTugas || '-';
                 const missingOut = !isPeriod && isMissingCheckout(r);
+                const masukDisplay = formatRecordTime(r, 'jamMasuk', '-');
+                const pulangDisplay = formatRecordTime(r, 'jamPulang', '-');
 
                 return `
                     <tr onclick="openDetailModal(${idx})" class="group hover:bg-sky-50/70 cursor-pointer transition">
@@ -1954,9 +1963,9 @@
                             <span class="block">${escapeHtml(r.unit || '-')}</span>
                             <span class="text-[10px] font-bold text-slate-400">${escapeHtml(r.wilayah || '-')}</span>
                         </td>
-                        <td class="py-3 px-2 font-bold text-slate-800 tabular-nums whitespace-nowrap">${escapeHtml(r.jamMasuk || '-')}</td>
+                        <td class="py-3 px-2 font-bold text-slate-800 tabular-nums whitespace-nowrap">${escapeHtml(masukDisplay)}</td>
                         <td class="py-3 px-2 font-bold text-slate-800 tabular-nums whitespace-nowrap">
-                            ${escapeHtml(r.jamPulang || '-')}
+                            ${escapeHtml(pulangDisplay)}
                             ${missingOut ? `<span class="block text-[9px] font-extrabold text-indigo-600">Belum pulang</span>` : ''}
                         </td>
                         <td class="py-3 px-2">${getStatusBadgeHtml(r.statusCategory, r.statusRaw)}</td>
@@ -1988,8 +1997,8 @@
             document.getElementById('modal-wa-action').innerHTML = renderWaButtonHtml(r, false);
             document.getElementById('modal-masuk-lbl').textContent = isPeriod ? 'Total Hadir' : 'Jam Masuk';
             document.getElementById('modal-pulang-lbl').textContent = isPeriod ? 'Total Izin' : 'Jam Pulang';
-            document.getElementById('modal-masuk').textContent = r.jamMasuk || '-';
-            document.getElementById('modal-pulang').textContent = r.jamPulang || '-';
+            document.getElementById('modal-masuk').textContent = formatRecordTime(r, 'jamMasuk', '-');
+            document.getElementById('modal-pulang').textContent = formatRecordTime(r, 'jamPulang', '-');
             document.getElementById('modal-catatan').textContent = r.catatan || 'Tidak ada catatan aktivitas atau izin.';
 
             const statusSelect = document.getElementById('manual-status-select');
@@ -2324,8 +2333,8 @@
                         r.wilayah || '',
                         r.unit || '',
                         r.noHp || '',
-                        r.jamMasuk || '-',
-                        r.jamPulang || '-',
+                        formatRecordTime(r, 'jamMasuk', '-'),
+                        formatRecordTime(r, 'jamPulang', '-'),
                         r.statusRaw || '',
                         r.catatan || '',
                         r.gps || ''
