@@ -679,7 +679,8 @@
                 dateIso = `${map.year}-${map.month}-${map.day}`;
             }
             if (map.hour && map.minute && map.second) {
-                timeHms = `${map.hour}:${map.minute}:${map.second}`;
+                const hh = map.hour === '24' ? '00' : map.hour;
+                timeHms = `${hh}:${map.minute}:${map.second}`;
             }
         } catch (_) {}
 
@@ -693,12 +694,30 @@
         };
     }
 
-    function formatClockHhMm(msValue) {
+    /**
+     * Normalisasi string jam dari server / spreadsheet (contoh: "'08:15:30" atau "08:15").
+     */
+    function normalizeServerJam(rawJam) {
+        const clean = String(rawJam || '').replace(/^'+/, '').trim();
+        const match = clean.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (!match) return '';
+        const hh = pad2(match[1]);
+        const mm = match[2];
+        return `${hh}:${mm}`;
+    }
+
+    /**
+     * Format jam HH:mm dari millisecond timestamp, dengan fallback string jam server.
+     */
+    function formatClockHhMm(msValue, fallbackJamStr) {
+        const normalizedFallback = normalizeServerJam(fallbackJamStr);
+        if (normalizedFallback) return normalizedFallback;
+
         const parsed = Number(msValue);
         if (!Number.isFinite(parsed) || parsed <= 0) return '-';
         const d = new Date(parsed);
         if (!Number.isFinite(d.getTime())) return '-';
-        return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+        return getParticipantLocalTimeContext(d).jam.slice(0, 5);
     }
 
     function formatClockHhMmSs(dateObj) {
@@ -1070,10 +1089,25 @@
                         safeRemoveStorage('waktu_masuk');
                     }
 
+                    // Simpan string jam masuk resmi dari server agar tombol terkunci selalu identik dengan spreadsheet
+                    const serverJamMasuk = normalizeServerJam(data.todayStatus.jamMasuk || data.todayStatus.jam_masuk || '');
+                    if (serverJamMasuk) {
+                        safeSetStorage('jam_masuk_str', serverJamMasuk);
+                    } else if (!data.todayStatus.waktuMasukMs) {
+                        safeRemoveStorage('jam_masuk_str');
+                    }
+
                     if (data.todayStatus.waktuPulangMs) {
                         safeSetStorage('waktu_pulang', String(data.todayStatus.waktuPulangMs));
                     } else {
                         safeRemoveStorage('waktu_pulang');
+                    }
+
+                    const serverJamPulang = normalizeServerJam(data.todayStatus.jamPulang || data.todayStatus.jam_pulang || '');
+                    if (serverJamPulang) {
+                        safeSetStorage('jam_pulang_str', serverJamPulang);
+                    } else if (!data.todayStatus.waktuPulangMs) {
+                        safeRemoveStorage('jam_pulang_str');
                     }
 
                     if (data.todayStatus.statusIzin) {
@@ -1486,18 +1520,20 @@
 
         if (periode === currentPeriode) {
             const waktuMasuk = safeGetStorage('waktu_masuk');
+            const jamMasukStr = safeGetStorage('jam_masuk_str');
             const waktuPulang = safeGetStorage('waktu_pulang');
+            const jamPulangStr = safeGetStorage('jam_pulang_str');
             const statusIzin = safeGetStorage('status_izin');
             const izinPagiNote = safeGetStorage('izin_pagi_note');
             const waktuIzinPagi = safeGetStorage('waktu_izin_pagi');
 
-            if (waktuMasuk || waktuPulang || statusIzin || izinPagiNote || waktuIzinPagi) {
+            if (waktuMasuk || waktuPulang || statusIzin || izinPagiNote || waktuIzinPagi || jamMasukStr) {
                 const tglStr = new Date().toLocaleDateString('id-ID', { timeZone: tzCtx.tzName, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
                 const effectiveMasukRaw = waktuIzinPagi || waktuMasuk;
                 const masukMs = effectiveMasukRaw ? parseInt(effectiveMasukRaw, 10) : NaN;
                 const masukDate = Number.isFinite(masukMs) ? new Date(masukMs) : null;
-                const jamM = formatClockHhMm(masukMs);
-                const jamP = formatClockHhMm(waktuPulang);
+                const jamM = formatClockHhMm(masukMs, jamMasukStr);
+                const jamP = formatClockHhMm(waktuPulang, jamPulangStr);
 
                 let statusLabel = 'Tepat Waktu';
                 let statusType = 'HADIR';
@@ -1509,9 +1545,8 @@
                     statusLabel = 'Izin Datang Terlambat';
                     statusType = 'IZIN_PARSIAL';
                     if (masukDate) terlambatCount = 1;
-                } else if (masukDate) {
-                    const mCtx = getParticipantLocalTimeContext(masukDate);
-                    const hm = mCtx.jam.slice(0, 5);
+                } else if (jamM !== '-' || masukDate) {
+                    const hm = jamM !== '-' ? jamM : getParticipantLocalTimeContext(masukDate).jam.slice(0, 5);
                     if (hm <= '08:01') {
                         statusLabel = 'Tepat Waktu';
                         statusType = 'HADIR';
@@ -1670,7 +1705,9 @@
 
         if (savedDateKey !== todayKey) {
             safeRemoveStorage('waktu_masuk');
+            safeRemoveStorage('jam_masuk_str');
             safeRemoveStorage('waktu_pulang');
+            safeRemoveStorage('jam_pulang_str');
             safeRemoveStorage('status_izin');
             safeRemoveStorage('izin_pagi_note');
             safeRemoveStorage('waktu_izin_pagi');
@@ -1678,11 +1715,12 @@
         }
 
         const waktuMasuk = safeGetStorage('waktu_masuk');
+        const jamMasukStr = safeGetStorage('jam_masuk_str');
         const waktuPulang = safeGetStorage('waktu_pulang');
         const statusIzin = safeGetStorage('status_izin');
         const izinPagiNote = safeGetStorage('izin_pagi_note');
 
-        renderUI(now, isLockedWindow, isPagiWindow, waktuMasuk, waktuPulang, statusIzin, izinPagiNote);
+        renderUI(now, isLockedWindow, isPagiWindow, waktuMasuk, jamMasukStr, waktuPulang, statusIzin, izinPagiNote);
     }
 
     function setIzinButtonVisibility(show) {
@@ -1701,7 +1739,7 @@
         }
     }
 
-    function renderUI(now, isLockedWindow, isPagiWindow, waktuMasuk, waktuPulang, statusIzin, izinPagiNote) {
+    function renderUI(now, isLockedWindow, isPagiWindow, waktuMasuk, jamMasukStr, waktuPulang, statusIzin, izinPagiNote) {
         const statusBadge = byId('status-badge');
         const timerBlock = byId('timer-block');
         const btn = byId('btn-action');
@@ -1758,7 +1796,7 @@
             } else if (izinPagiNote && !waktuMasuk) {
                 setupButton(btn, "🌅 Rekam Absen Datang (Izin Terlambat)", "bg-gradient-to-r from-amber-500 to-orange-400 text-white shadow-lg shadow-amber-500/30", false, "PAGI");
             } else {
-                const jamLabel = formatClockHhMm(waktuMasuk);
+                const jamLabel = formatClockHhMm(waktuMasuk, jamMasukStr);
                 const teksMasuk = izinPagiNote ? `🌅 Izin Datang (${jamLabel})` : `🔒 Sudah Absen Datang (${jamLabel})`;
                 setupButton(btn, teksMasuk, "bg-white/60 text-gray-600", true, null);
             }
@@ -2244,20 +2282,26 @@
                         throw new Error(serverRes.message || 'Server menolak penyimpanan absensi.');
                     }
 
+                    // Prioritaskan jam resmi yang dikembalikan server agar identik dengan spreadsheet
+                    const serverJamClean = normalizeServerJam(serverRes.jam || serverRes.jam_masuk || serverRes.waktu_jam || jamMenitStr);
+                    const finalJamLabel = serverJamClean || jamMenitStr;
+
                     safeSetStorage('attendance_date_key', tzCtx.tanggal);
 
                     if (jenis === 'PAGI') {
                         safeSetStorage('waktu_masuk', nowMs.toString());
+                        safeSetStorage('jam_masuk_str', finalJamLabel);
                         const notePagi = safeGetStorage('izin_pagi_note');
-                        showToast(notePagi ? `Absen Datang (Izin Terlambat) ${jamMenitStr} ${tzCtx.tzLabel} tercatat!` : `Absen Datang ${jamMenitStr} ${tzCtx.tzLabel} berhasil dicatat!`);
+                        showToast(notePagi ? `Absen Datang (Izin Terlambat) ${finalJamLabel} ${tzCtx.tzLabel} tercatat!` : `Absen Datang ${finalJamLabel} ${tzCtx.tzLabel} berhasil dicatat!`);
                     } else if (jenis === 'PULANG') {
                         safeSetStorage('waktu_pulang', nowMs.toString());
+                        safeSetStorage('jam_pulang_str', finalJamLabel);
 
                         const masukStored = safeGetStorage('waktu_masuk') || safeGetStorage('waktu_izin_pagi');
-                        if (masukStored) {
-                            const mCtx = getParticipantLocalTimeContext(new Date(parseInt(masukStored, 10)));
-                            const masukHm = mCtx.jam.slice(0, 5);
-                            if (masukHm <= '08:01' && !safeGetStorage('izin_pagi_note')) {
+                        const masukJamStored = safeGetStorage('jam_masuk_str');
+                        if (masukStored || masukJamStored) {
+                            const masukHm = formatClockHhMm(masukStored, masukJamStored);
+                            if (masukHm !== '-' && masukHm <= '08:01' && !safeGetStorage('izin_pagi_note')) {
                                 const prevStreak = parseInt(safeGetStorage('streak_disiplin') || '0', 10);
                                 const nextStreak = prevStreak + 1;
                                 safeSetStorage('streak_disiplin', String(nextStreak));
@@ -2284,10 +2328,12 @@
                     } else if (jenis === 'IZIN_PAGI') {
                         safeSetStorage('waktu_izin_pagi', nowMs.toString());
                         safeSetStorage('waktu_masuk', nowMs.toString());
+                        safeSetStorage('jam_masuk_str', finalJamLabel);
                         safeSetStorage('izin_pagi_note', kategoriIzin || 'Izin Datang Terlambat');
-                        showToast(`Izin Datang Terlambat & jam masuk ${jamMenitStr} ${tzCtx.tzLabel} tercatat!`, "🌅");
+                        showToast(`Izin Datang Terlambat & jam masuk ${finalJamLabel} ${tzCtx.tzLabel} tercatat!`, "🌅");
                     } else if (jenis === 'IZIN_PULANG_CEPAT') {
                         safeSetStorage('waktu_pulang', nowMs.toString());
+                        safeSetStorage('jam_pulang_str', finalJamLabel);
                         showToast("Izin Pulang Lebih Cepat tercatat. Hati-hati di jalan!", "🏃");
                     }
 
